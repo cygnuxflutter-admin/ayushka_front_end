@@ -101,7 +101,7 @@ class TreatmentListScreen extends GetView<TreatmentController> {
   Widget _buildTabletScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Cattle Treatment & Veterinary'),
+        title: const Text('Cow Treatment Management'),
         actions: [
           const NotificationBellWidget(),
           IconButton(
@@ -263,7 +263,7 @@ class TreatmentListScreen extends GetView<TreatmentController> {
                 const SizedBox(width: 14),
                 const Flexible(
                   child: Text(
-                    'Cattle Treatment & Multi-Dose Veterinary Schedules',
+                    'Cow Treatment & Multi-Dose Veterinary Schedules',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
@@ -338,7 +338,7 @@ class TreatmentListScreen extends GetView<TreatmentController> {
                 const Icon(Icons.chevron_right_rounded, size: 14, color: AppColors.textSecondaryLight),
                 const SizedBox(width: 6),
                 const Text(
-                  'Cattle Treatment & Veterinary',
+                  'Cow Treatments',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -349,7 +349,7 @@ class TreatmentListScreen extends GetView<TreatmentController> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Cattle Treatment & Veterinary',
+              'Cow Treatments & Veterinary Care',
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
@@ -1388,7 +1388,7 @@ class TreatmentListScreen extends GetView<TreatmentController> {
             Text(
               hasActiveFilter
                   ? 'Try clearing the filters or modifying your search query.'
-                  : 'Click below to register the first cattle treatment case.',
+                  : 'Click below to register the first cow treatment case.',
               style: const TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
             ),
             const SizedBox(height: 18),

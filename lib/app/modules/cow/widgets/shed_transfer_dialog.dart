@@ -73,7 +73,7 @@ class _ShedTransferDialogState extends State<ShedTransferDialog> {
     'Moved to milking shed',
     'Dry period segregation',
     'Medical quarantine',
-    'Calving',
+    'Calving pen',
     'Routine relocation',
     'Post-treatment recovery',
   ];

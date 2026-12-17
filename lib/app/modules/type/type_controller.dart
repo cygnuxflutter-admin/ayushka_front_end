@@ -15,7 +15,7 @@ import '../../data/services/gaushala_session_service.dart';
 import '../../data/services/permission_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'views/edit_type_screen.dart';
 
 /// Controller managing Cattle Type Master state, operations, and navigation.

@@ -9,7 +9,7 @@ import '../../../data/models/user_model.dart';
 import '../../../data/services/gaushala_session_service.dart';
 import '../../../data/services/permission_service.dart';
 import '../../../routes/app_routes.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 /// Modern, executive Navigation Drawer for mobile and tablet devices in Ayushka Cattle Management.
 /// Features user profile card, active Gaushala station switcher, dark mode toggle, and refined navigation.

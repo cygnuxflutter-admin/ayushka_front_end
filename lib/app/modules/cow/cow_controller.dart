@@ -20,7 +20,7 @@ import '../../data/services/storage_service.dart';
 import '../../core/values/permission_constants.dart';
 import '../../data/services/permission_service.dart';
 import '../../routes/app_routes.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'widgets/excel_import_dialog.dart';
 import 'widgets/shed_transfer_dialog.dart';
 import 'widgets/shed_transfer_history_dialog.dart';

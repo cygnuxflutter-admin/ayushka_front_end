@@ -8,7 +8,7 @@ import '../../../core/widgets/logout_confirmation_dialog.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/permission_service.dart';
 import '../../../routes/app_routes.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 /// Executive Web & Desktop Sidebar navigation for Ayushka Cattle Management Portal.
 /// Features smooth hover auto-open for Master submenus, luxury organic palette,

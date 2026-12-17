@@ -8,7 +8,7 @@ import 'package:ayushka/app/data/models/user_model.dart';
 import 'package:ayushka/app/data/services/api_service.dart';
 import 'package:ayushka/app/data/services/gaushala_session_service.dart';
 import 'package:ayushka/app/data/services/storage_service.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:ayushka/app/modules/dashboard/widgets/web_sidebar.dart';
 import 'package:ayushka/app/modules/dashboard/widgets/mobile_drawer.dart';
 

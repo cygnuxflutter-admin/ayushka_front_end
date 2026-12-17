@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../core/values/app_colors.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../../../data/models/cow_heat_model.dart';

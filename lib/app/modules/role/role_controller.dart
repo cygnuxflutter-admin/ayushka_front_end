@@ -12,7 +12,7 @@ import '../../data/services/api_service.dart';
 import '../../data/services/permission_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'views/add_role_screen.dart';
 import 'views/edit_role_screen.dart';
 

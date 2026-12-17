@@ -18,7 +18,7 @@ import '../../data/models/shed_model.dart';
 import '../../routes/app_routes.dart';
 import '../dashboard/widgets/mobile_drawer.dart';
 import '../dashboard/widgets/web_sidebar.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'shed_controller.dart';
 
 /// Screen for Managing Cattle Sheds (Master > Sheds).

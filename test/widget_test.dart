@@ -22,7 +22,7 @@ import 'package:flutter/services.dart';
 import 'package:ayushka/app/data/services/storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 void main() {
   group('Cattle Management Unit Tests', () {

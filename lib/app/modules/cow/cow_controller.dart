@@ -22,7 +22,7 @@ import '../../data/services/storage_service.dart';
 import '../../core/values/permission_constants.dart';
 import '../../data/services/permission_service.dart';
 import '../../routes/app_routes.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'models/cow_table_column.dart';
 import 'widgets/excel_export_preview_dialog.dart';
 import 'widgets/excel_import_dialog.dart';

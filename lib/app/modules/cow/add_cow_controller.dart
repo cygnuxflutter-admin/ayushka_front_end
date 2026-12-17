@@ -13,6 +13,7 @@ import '../../data/services/api_service.dart';
 import '../../data/services/gaushala_session_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
+import 'cow_controller.dart';
 
 /// Controller managing Add Cow form state, catalog loading, and submission.
 class AddCowController extends GetxController {
@@ -76,6 +77,7 @@ class AddCowController extends GetxController {
   // Loading states
   final RxBool isLoadingCatalogs = false.obs;
   final RxBool isSubmitting = false.obs;
+  final RxBool isSubmittingAddAnother = false.obs;
   final RxBool catalogsLoaded = false.obs;
   final RxString catalogError = ''.obs;
 
@@ -647,10 +649,10 @@ class AddCowController extends GetxController {
   }
 
   // -------------------------------------------------------------------
-  // SUBMIT — POST /api/v1/cows
+  // SUBMIT — POST /api/v1/cows (supports single save or Save & Add Another)
   // -------------------------------------------------------------------
-  Future<void> submitAddCow() async {
-    if (isSubmitting.value) return; // Prevent duplicate calls
+  Future<void> submitAddCow({bool addAnother = false}) async {
+    if (isSubmitting.value || isSubmittingAddAnother.value) return; // Prevent duplicate calls
 
     if (!_validateForm()) return;
 
@@ -663,7 +665,11 @@ class AddCowController extends GetxController {
       return;
     }
 
-    isSubmitting.value = true;
+    if (addAnother) {
+      isSubmittingAddAnother.value = true;
+    } else {
+      isSubmitting.value = true;
+    }
 
     final request = AddCowRequestModel(
       breed: selectedBreed.value!.id,
@@ -687,30 +693,54 @@ class AddCowController extends GetxController {
 
     try {
       if (isEditMode) {
-        await _apiService.updateCow(editingCow.value!.id, request);
+        final updatedCow = await _apiService.updateCow(editingCow.value!.id, request);
         CustomSnackbar.showSuccess(
           title: 'Success',
           message: 'Cattle updated successfully',
         );
+        if (Get.isRegistered<CowController>()) {
+          Get.find<CowController>().refreshCows();
+        }
+        Future.delayed(const Duration(milliseconds: 700), () {
+          if (Get.previousRoute.isNotEmpty &&
+              Get.previousRoute != AppRoutes.addCow &&
+              Get.previousRoute != AppRoutes.editCow) {
+            Get.back(result: updatedCow);
+          } else {
+            Get.offNamed(AppRoutes.cows);
+          }
+        });
       } else {
         await _apiService.addCow(request);
-        CustomSnackbar.showSuccess(
-          title: 'Success',
-          message: 'Cow added successfully',
-        );
-        // Reset form after success only in add mode
-        _resetForm();
-      }
 
-      Future.delayed(const Duration(milliseconds: 700), () {
-        if (Get.previousRoute.isNotEmpty &&
-            Get.previousRoute != AppRoutes.addCow &&
-            Get.previousRoute != AppRoutes.editCow) {
-          Get.back(result: true);
+        if (addAnother) {
+          CustomSnackbar.showSuccess(
+            title: 'Cattle Registered',
+            message: 'Tag ${request.tagId} saved! Form ready for next cattle.',
+          );
+          // Refresh herd list in the background if CowController is open/cached
+          if (Get.isRegistered<CowController>()) {
+            Get.find<CowController>().refreshCows();
+          }
+          _resetFormForAddAnother();
         } else {
-          Get.offNamed(AppRoutes.cows);
+          CustomSnackbar.showSuccess(
+            title: 'Success',
+            message: 'Cow added successfully',
+          );
+          // Reset form after success only in add mode
+          _resetForm();
+          Future.delayed(const Duration(milliseconds: 700), () {
+            if (Get.previousRoute.isNotEmpty &&
+                Get.previousRoute != AppRoutes.addCow &&
+                Get.previousRoute != AppRoutes.editCow) {
+              Get.back(result: true);
+            } else {
+              Get.offNamed(AppRoutes.cows);
+            }
+          });
         }
-      });
+      }
     } on DioException catch (_) {
       // Error snackbar already shown by ApiService._handleHttpError interceptor
     } catch (e) {
@@ -720,7 +750,26 @@ class AddCowController extends GetxController {
       );
     } finally {
       isSubmitting.value = false;
+      isSubmittingAddAnother.value = false;
     }
+  }
+
+  /// Partial reset for consecutive fast entries:
+  /// Clears individual tags & names while preserving active Gaushala, Shed, Breed & Type!
+  void _resetFormForAddAnother() {
+    formKey.currentState?.reset();
+    tagIdController.clear();
+    calfNameController.clear();
+    calfWeightController.clear();
+    avatarUrlController.clear();
+    remarkController.clear();
+    damIdController.clear();
+    sireIdController.clear();
+    selectedDam.value = null;
+    selectedSire.value = null;
+    purchaseDate.value = null;
+    sendDiedDate.value = null;
+    deliveryTime.value = null;
   }
 
   void _resetForm() {

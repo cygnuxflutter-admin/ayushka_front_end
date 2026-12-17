@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/values/app_colors.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_loader.dart';
@@ -30,6 +31,17 @@ class QuickAssignShedDialog extends StatefulWidget {
     CowModel? initialSelectedCow,
     required DashboardController controller,
   }) {
+    if (ResponsiveLayout.isMobile(context)) {
+      return Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => QuickAssignShedDialog(
+            unassignedCows: unassignedCows,
+            initialSelectedCow: initialSelectedCow,
+            controller: controller,
+          ),
+        ),
+      );
+    }
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -153,77 +165,15 @@ class _QuickAssignShedDialogState extends State<QuickAssignShedDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
     final isMultiCow = widget.unassignedCows.length > 1;
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
-      elevation: 12,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 540, maxHeight: 720),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      PhosphorIconsFill.warehouse,
-                      color: Color(0xFFD97706),
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Allocate Shed to Cattle',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Assign unhoused cattle to an active shelter shed',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    tooltip: 'Close',
-                    onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Divider(height: 1),
-              const SizedBox(height: 16),
-
-              // Scrollable Form Body
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+    // Scrollable Form Body
+    final scrollableFormBody = SingleChildScrollView(
+      padding: EdgeInsets.all(isMobile ? 16.0 : 0.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
                       // 1. Cattle Selection Section
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -449,9 +399,7 @@ class _QuickAssignShedDialogState extends State<QuickAssignShedDialog> {
                                       const Icon(PhosphorIconsRegular.warehouse, size: 18, color: AppColors.primary),
                                       const SizedBox(width: 10),
                                       Text(
-                                        s.shedNumber.isNotEmpty
-                                            ? '${s.shedName} (${s.shedNumber})'
-                                            : s.shedName,
+                                        s.display,
                                         style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
                                       ),
                                     ],
@@ -536,36 +484,162 @@ class _QuickAssignShedDialogState extends State<QuickAssignShedDialog> {
                       ),
                     ],
                   ),
+                );
+
+    final footer = isMobile
+        ? Row(
+            children: [
+              Expanded(
+                child: CustomButton(
+                  text: 'Cancel',
+                  variant: ButtonVariant.outlined,
+                  height: 44,
+                  onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
                 ),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: CustomButton(
+                  text: _isSubmitting ? 'Allocating...' : 'Assign Shed (${_selectedCowIds.length})',
+                  icon: PhosphorIconsRegular.checkCircle,
+                  height: 44,
+                  isLoading: _isSubmitting,
+                  onPressed: (_isSubmitting || _sheds.isEmpty || _selectedCowIds.isEmpty)
+                      ? null
+                      : _handleSubmit,
+                ),
+              ),
+            ],
+          )
+        : Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              CustomButton(
+                text: 'Cancel',
+                variant: ButtonVariant.outlined,
+                height: 42,
+                width: 90,
+                onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+              ),
+              const SizedBox(width: 12),
+              CustomButton(
+                text: _isSubmitting ? 'Allocating...' : 'Assign Shed (${_selectedCowIds.length})',
+                icon: PhosphorIconsRegular.checkCircle,
+                height: 42,
+                isLoading: _isSubmitting,
+                onPressed: (_isSubmitting || _sheds.isEmpty || _selectedCowIds.isEmpty)
+                    ? null
+                    : _handleSubmit,
+              ),
+            ],
+          );
 
-              const SizedBox(height: 16),
-              const Divider(height: 1),
-              const SizedBox(height: 16),
-
-              // Action Buttons
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  CustomButton(
-                    text: 'Cancel',
-                    variant: ButtonVariant.outlined,
-                    height: 42,
-                    width: 90,
-                    onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+        appBar: AppBar(
+          title: const Text(
+            'Allocate Shed to Cattle',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          elevation: 0,
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(child: scrollableFormBody),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.surfaceDark : Colors.white,
+                  border: Border(
+                    top: BorderSide(
+                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                      width: 1,
+                    ),
                   ),
-                  const SizedBox(width: 12),
-                  CustomButton(
-                    text: _isSubmitting ? 'Allocating...' : 'Assign Shed (${_selectedCowIds.length})',
-                    icon: PhosphorIconsRegular.checkCircle,
-                    height: 42,
-                    isLoading: _isSubmitting,
-                    onPressed: (_isSubmitting || _sheds.isEmpty || _selectedCowIds.isEmpty)
-                        ? null
-                        : _handleSubmit,
+                ),
+                child: footer,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+      elevation: 12,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 540, maxHeight: 720),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      PhosphorIconsFill.warehouse,
+                      color: Color(0xFFD97706),
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Allocate Shed to Cattle',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Assign unhoused cattle to an active shelter shed',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    tooltip: 'Close',
+                    onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 16),
+              Flexible(child: scrollableFormBody),
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 16),
+              footer,
             ],
           ),
         ),

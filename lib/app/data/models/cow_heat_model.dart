@@ -196,10 +196,10 @@ class CowHeatModel {
 
       if (cowMap['shed_id'] is Map) {
         final sMap = cowMap['shed_id'] as Map;
-        rawShedName = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['name'])?.toString();
+        rawShedName = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['number'] ?? sMap['code'] ?? sMap['_id'] ?? sMap['id'] ?? sMap['shedName'] ?? sMap['name'])?.toString();
       } else if (cowMap['shed'] is Map) {
         final sMap = cowMap['shed'] as Map;
-        rawShedName = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['name'])?.toString();
+        rawShedName = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['number'] ?? sMap['code'] ?? sMap['_id'] ?? sMap['id'] ?? sMap['shedName'] ?? sMap['name'])?.toString();
       }
 
       if (cowMap['breed'] is Map) {
@@ -210,7 +210,7 @@ class CowHeatModel {
       rawCowId = (json['cowId'] ?? json['cow_id'] ?? '').toString();
       rawCowTag = (json['cowTag'] ?? json['cow_tag'] ?? json['tagId'] ?? json['tag_id'] ?? 'Cattle').toString();
       rawCalfName = (json['calfName'] ?? json['calf_name'])?.toString();
-      rawShedName = (json['shedNumber'] ?? json['shed_number'] ?? json['shedName'])?.toString();
+      rawShedName = (json['shedNumber'] ?? json['shed_number'] ?? json['number'] ?? json['code'] ?? json['shed_id'] ?? json['shedId'] ?? json['shedName'])?.toString();
       rawBreedName = (json['breedName'] ?? json['breed_name'])?.toString();
     }
 

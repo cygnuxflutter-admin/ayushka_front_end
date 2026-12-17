@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../../../core/values/app_colors.dart';
+import '../../../core/widgets/adaptive_dialog_frame.dart';
 import '../../../data/models/dashboard_alerts_model.dart';
 import '../dashboard_controller.dart';
 import '../../../routes/app_routes.dart';
@@ -43,7 +44,7 @@ class _SmartAlertsCenterState extends State<SmartAlertsCenter> {
   }
 
   void _openAdministerDoseDialog(BuildContext context, TreatmentAlertItem alert) {
-    showDialog(
+    showAppAdaptiveDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AdministerDoseQuickDialog(
@@ -59,7 +60,7 @@ class _SmartAlertsCenterState extends State<SmartAlertsCenter> {
     MedicalLowStockAlertItem? lowStockItem,
     MedicalExpiringAlertItem? expiringItem,
   }) {
-    showDialog(
+    showAppAdaptiveDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => QuickMedicalInwardDialog(

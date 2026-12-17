@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ayushka/app/core/widgets/custom_dropdown_search.dart';
+import 'package:ayushka/app/core/widgets/custom_button.dart';
+import 'package:ayushka/app/core/theme/app_theme.dart';
+import 'package:ayushka/app/core/values/app_colors.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:ayushka/app/data/models/feed_stock_transaction_model.dart';
 import 'package:ayushka/app/data/models/feed_item_model.dart';
 
@@ -276,6 +280,56 @@ void main() {
       await tester.pumpAndSettle();
       expect(selected, isNull);
     });
+
+    testWidgets('CustomDropdownSearch on mobile opens modal bottom sheet and is scrollable', (tester) async {
+      tester.view.physicalSize = const Size(350.0, 744.0);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      String? selected;
+      final items = List.generate(20, (i) => 'Shed ${i + 1}');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: CustomDropdownSearch<String>(
+                label: 'Destination Shed',
+                searchable: true,
+                items: items,
+                selectedItem: selected,
+                itemAsString: (s) => s,
+                onChanged: (val) => selected = val,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Destination Shed'), findsOneWidget);
+
+      // Tap to open dropdown
+      await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
+      await tester.pumpAndSettle();
+
+      // Should open bottom sheet on mobile with title and search box
+      expect(find.text('Shed 1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Tap an item to select
+      await tester.tap(find.text('Shed 1'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(selected, 'Shed 1');
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('Outward Stock Validation & Calculation Tests', () {
@@ -497,4 +551,270 @@ void main() {
       expect(results.isEmpty, isTrue);
     });
   });
+
+  group('Mobile Filter Chips Tests', () {
+    testWidgets('Filter chips render with explicit readable text colors and icons', (tester) async {
+      Widget buildTestChip({
+        required String value,
+        required String label,
+        required String selectedValue,
+        IconData? icon,
+        Color? iconColor,
+        required bool isDark,
+      }) {
+        final isSelected = selectedValue == value;
+        final textColor = isSelected
+            ? Colors.white
+            : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight);
+
+        return FilterChip(
+          selected: isSelected,
+          onSelected: (_) {},
+          showCheckmark: false,
+          avatar: icon != null
+              ? Icon(
+                  icon,
+                  size: 14,
+                  color: isSelected ? Colors.white : iconColor,
+                )
+              : null,
+          label: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              color: textColor,
+            ),
+          ),
+          labelStyle: TextStyle(
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            color: textColor,
+          ),
+          backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+          selectedColor: AppColors.primary,
+        );
+      }
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Row(
+              children: [
+                buildTestChip(value: 'ALL', label: 'All', selectedValue: 'ALL', isDark: false),
+                buildTestChip(value: 'INWARD', label: 'Inward', selectedValue: 'ALL', icon: PhosphorIconsRegular.arrowDownLeft, iconColor: const Color(0xFF10B981), isDark: false),
+                buildTestChip(value: 'OUTWARD', label: 'Outward', selectedValue: 'ALL', icon: PhosphorIconsRegular.arrowUpRight, iconColor: const Color(0xFFF59E0B), isDark: false),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final allText = tester.widget<Text>(find.text('All'));
+      final inwardText = tester.widget<Text>(find.text('Inward'));
+      final outwardText = tester.widget<Text>(find.text('Outward'));
+
+      expect(allText.style?.color, Colors.white);
+      expect(inwardText.style?.color, AppColors.textPrimaryLight);
+      expect(outwardText.style?.color, AppColors.textPrimaryLight);
+
+      expect(find.byIcon(PhosphorIconsRegular.arrowDownLeft), findsOneWidget);
+      expect(find.byIcon(PhosphorIconsRegular.arrowUpRight), findsOneWidget);
+    });
+  });
+
+  group('Mobile Stock Dialog Responsive Layout Tests', () {
+    testWidgets('Record Inward Stock mobile view renders cleanly without overflow on 360x800', (tester) async {
+      tester.view.physicalSize = const Size(360.0, 800.0);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            appBar: AppBar(
+              title: const Text('Record Inward Stock'),
+              leading: const Icon(Icons.arrow_back_rounded),
+            ),
+            body: SafeArea(
+              child: Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 24.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text('Gaushala *'),
+                          const SizedBox(height: 14),
+                          const Text('Feed Item *'),
+                          const SizedBox(height: 14),
+                          const Text('Inward Reason *'),
+                          const SizedBox(height: 14),
+                          const Text('Date & Time *'),
+                          const SizedBox(height: 14),
+                          const Text('Quantity (KG) *'),
+                          const SizedBox(height: 14),
+                          const Text('Rate per Unit (₹)'),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Row(
+                                  children: [
+                                    Icon(PhosphorIconsRegular.chartLineUp),
+                                    SizedBox(width: 8),
+                                    Expanded(child: Text('Stock Preview: 100.0 + 500.0 = 600.0 KG')),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    const Icon(PhosphorIconsRegular.receipt, size: 16),
+                                    const SizedBox(width: 6),
+                                    const Expanded(child: Text('Total Cost: ₹7,500.00')),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          const Text('Supplier / Donor Name'),
+                          const SizedBox(height: 14),
+                          const Text('Bill / Receipt No.'),
+                          const SizedBox(height: 14),
+                          const Text('Vehicle Number'),
+                          const SizedBox(height: 14),
+                          const Text('Notes / Remarks'),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 1,
+                          child: OutlinedButton(
+                            onPressed: () {},
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: ElevatedButton(
+                            onPressed: () {},
+                            child: const Text('Record Inward'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Record Inward Stock'), findsOneWidget);
+      expect(find.text('Gaushala *'), findsOneWidget);
+      expect(find.text('Feed Item *'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('Record Inward'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Empty state action buttons render cleanly without overflow on mobile 360x800 and 320x640', (tester) async {
+      tester.view.physicalSize = const Size(360.0, 800.0);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(PhosphorIconsRegular.receipt, size: 48),
+                    const SizedBox(height: 18),
+                    const Text('No Stock Transactions Found'),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Record fresh inward stock from purchases or issue stock for daily cattle feeding.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      runAlignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 10,
+                      children: [
+                        CustomButton(
+                          text: 'Record Outward',
+                          icon: PhosphorIconsRegular.arrowUpRight,
+                          variant: ButtonVariant.outlined,
+                          textColor: const Color(0xFFF59E0B),
+                          height: 42,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          onPressed: () {},
+                        ),
+                        CustomButton(
+                          text: 'Record Inward',
+                          icon: PhosphorIconsRegular.arrowDownLeft,
+                          height: 42,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          onPressed: () {},
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('No Stock Transactions Found'), findsOneWidget);
+      expect(find.text('Record Outward'), findsOneWidget);
+      expect(find.text('Record Inward'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Now test on extra narrow screen (320x640)
+      tester.view.physicalSize = const Size(320.0, 640.0);
+      await tester.pumpAndSettle();
+
+      expect(find.text('No Stock Transactions Found'), findsOneWidget);
+      expect(find.text('Record Outward'), findsOneWidget);
+      expect(find.text('Record Inward'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
+
+

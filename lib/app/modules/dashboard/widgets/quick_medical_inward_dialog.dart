@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/values/app_colors.dart';
 import '../../../core/values/app_constants.dart';
 import '../../../core/widgets/custom_button.dart';
@@ -98,69 +99,62 @@ class _QuickMedicalInwardDialogState extends State<QuickMedicalInwardDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
 
-    return Dialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppConstants.defaultBorderRadius),
-      ),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 500),
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final formBody = Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header (Desktop only)
+          if (!isMobile) ...[
+            Row(
               children: [
-                // Header
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.infoBg,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        PhosphorIconsRegular.pill,
-                        color: AppColors.info,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Quick Medical Stock Inward',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Receive incoming pharmacy inventory instantly',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                      onPressed: () => Navigator.of(context).pop(),
-                      tooltip: 'Close',
-                    ),
-                  ],
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.infoBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    PhosphorIconsRegular.pill,
+                    color: AppColors.info,
+                    size: 22,
+                  ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Quick Medical Stock Inward',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Receive incoming pharmacy inventory instantly',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: () => Navigator.of(context).pop(),
+                  tooltip: 'Close',
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+          ],
 
                 // Medicine Context Card
                 Container(
@@ -278,33 +272,105 @@ class _QuickMedicalInwardDialogState extends State<QuickMedicalInwardDialog> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 24),
-
-                // Actions
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    CustomButton(
-                      text: 'Cancel',
-                      variant: ButtonVariant.outlined,
-                      height: 42,
-                      width: 100,
-                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-                    ),
-                    const SizedBox(width: 12),
-                    CustomButton(
-                      text: 'Record Inward',
-                      icon: PhosphorIconsRegular.arrowDownLeft,
-                      height: 42,
-                      width: 160,
-                      isLoading: _isSubmitting,
-                      onPressed: _handleSubmit,
-                    ),
-                  ],
+          if (!isMobile) ...[
+            const SizedBox(height: 24),
+            // Actions
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                CustomButton(
+                  text: 'Cancel',
+                  variant: ButtonVariant.outlined,
+                  height: 42,
+                  width: 100,
+                  onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                ),
+                const SizedBox(width: 12),
+                CustomButton(
+                  text: 'Record Inward',
+                  icon: PhosphorIconsRegular.arrowDownLeft,
+                  height: 42,
+                  width: 160,
+                  isLoading: _isSubmitting,
+                  onPressed: _handleSubmit,
                 ),
               ],
             ),
+          ],
+        ],
+      ),
+    );
+
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+        appBar: AppBar(
+          title: const Text(
+            'Quick Medical Stock Inward',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
           ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          elevation: 0,
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16.0),
+            child: formBody,
+          ),
+        ),
+        bottomNavigationBar: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.surfaceDark : Colors.white,
+            border: Border(
+              top: BorderSide(
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                width: 1,
+              ),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: CustomButton(
+                  text: 'Cancel',
+                  variant: ButtonVariant.outlined,
+                  height: 44,
+                  onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: CustomButton(
+                  text: 'Record Inward',
+                  icon: PhosphorIconsRegular.arrowDownLeft,
+                  height: 44,
+                  isLoading: _isSubmitting,
+                  onPressed: _handleSubmit,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppConstants.defaultBorderRadius),
+      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 500),
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: formBody,
         ),
       ),
     );

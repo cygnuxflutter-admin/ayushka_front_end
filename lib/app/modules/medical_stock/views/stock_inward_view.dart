@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/values/app_colors.dart';
 import '../../../core/values/app_constants.dart';
 import '../../../core/widgets/custom_button.dart';
@@ -23,9 +24,15 @@ class StockInwardView extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = Get.find<MedicalStockController>();
     final dateFormat = DateFormat('dd MMM yyyy');
+    final isMobile = ResponsiveLayout.isMobile(context);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      padding: EdgeInsets.fromLTRB(
+        isMobile ? 12 : 24,
+        isMobile ? 12 : 20,
+        isMobile ? 12 : 24,
+        isMobile ? 48 : 20,
+      ),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
@@ -33,13 +40,15 @@ class StockInwardView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // -----------------------------------------------------------
-              // TOP HEADER
+              // TOP HEADER (Desktop / Tablet only)
               // -----------------------------------------------------------
-              StaggeredEntrance(
-                index: 0,
-                child: _buildHeader(context, controller),
-              ),
-              const SizedBox(height: 18),
+              if (!isMobile) ...[
+                StaggeredEntrance(
+                  index: 0,
+                  child: _buildHeader(context, controller),
+                ),
+                const SizedBox(height: 18),
+              ],
 
               // -----------------------------------------------------------
               // TRANSACTION & SUPPLIER META SECTION
@@ -102,12 +111,9 @@ class StockInwardView extends StatelessWidget {
                       color: AppColors.textPrimaryLight,
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Obx(
-                    () => Text(
-                      'Record purchase receipts with lot numbers, manufacturing, and future expiry dates for ${controller.activeGaushalaName}',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
-                    ),
+                  Text(
+                    'Record purchase receipts with lot numbers, manufacturing, and future expiry dates for ${controller.activeGaushalaName}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
                   ),
                 ],
               ),
@@ -338,6 +344,10 @@ class StockInwardView extends StatelessWidget {
   }
 
   Widget _buildBatchTableCard(BuildContext context, MedicalStockController controller, DateFormat dateFormat) {
+    if (ResponsiveLayout.isMobile(context)) {
+      return _buildMobileBatchSection(context, controller, dateFormat);
+    }
+
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -526,14 +536,18 @@ class StockInwardView extends StatelessWidget {
                                     child: Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text(
-                                          exp != null ? dateFormat.format(exp) : 'Pick Expiry',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: isPast ? AppColors.error : AppColors.textPrimaryLight,
+                                        Expanded(
+                                          child: Text(
+                                            exp != null ? dateFormat.format(exp) : 'Pick Expiry',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: isPast ? AppColors.error : AppColors.textPrimaryLight,
+                                            ),
                                           ),
                                         ),
+                                        const SizedBox(width: 4),
                                         const Icon(PhosphorIconsRegular.calendarBlank, size: 15),
                                       ],
                                     ),
@@ -564,10 +578,14 @@ class StockInwardView extends StatelessWidget {
                                     child: Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text(
-                                          mfg != null ? dateFormat.format(mfg) : 'Pick Mfg',
-                                          style: const TextStyle(fontSize: 12),
+                                        Expanded(
+                                          child: Text(
+                                            mfg != null ? dateFormat.format(mfg) : 'Pick Mfg',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontSize: 12),
+                                          ),
                                         ),
+                                        const SizedBox(width: 4),
                                         const Icon(PhosphorIconsRegular.calendarBlank, size: 15),
                                       ],
                                     ),
@@ -835,6 +853,424 @@ class StockInwardView extends StatelessWidget {
           color: AppColors.textSecondaryLight,
           letterSpacing: 0.3,
         ),
+      ),
+    );
+  }
+
+  Widget _buildMobileBatchSection(
+    BuildContext context,
+    MedicalStockController controller,
+    DateFormat dateFormat,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.surfaceDark : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? AppColors.borderDark : AppColors.borderLight,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Section Header
+          Row(
+            children: [
+              const Icon(PhosphorIconsRegular.stack, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Dynamic Batch Entry (FEFO Lot)',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Mobile Batch Cards list
+          Obx(() {
+            final rows = controller.inwardBatchRows.toList();
+            return Column(
+              children: rows.asMap().entries.map((entry) {
+                return _buildMobileBatchCard(
+                  context: context,
+                  controller: controller,
+                  index: entry.key,
+                  row: entry.value,
+                  totalRows: rows.length,
+                  dateFormat: dateFormat,
+                );
+              }).toList(),
+            );
+          }),
+
+          const SizedBox(height: 4),
+
+          // Full-width Add Another Batch Button
+          CustomButton(
+            text: 'Add Another Batch',
+            icon: PhosphorIconsRegular.plus,
+            height: 42,
+            variant: ButtonVariant.outlined,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            onPressed: controller.addInwardBatchRow,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileBatchCard({
+    required BuildContext context,
+    required MedicalStockController controller,
+    required int index,
+    required MedicalInwardBatchRow row,
+    required int totalRows,
+    required DateFormat dateFormat,
+  }) {
+    final exp = row.expiryDate.value;
+    final isPast = exp != null && exp.isBefore(DateTime.now());
+    final mfg = row.mfgDate.value;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.cardDark : const Color(0xFFFAFCF8),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isDark ? AppColors.borderDark : AppColors.borderLight,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Card Header: Badge, Batch Title, Line Total, Delete
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.surfaceDark : const Color(0xFFF1F5EE),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+              border: Border(
+                bottom: BorderSide(
+                  color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '#${index + 1}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    row.batchNumberController.text.isNotEmpty
+                        ? row.batchNumberController.text
+                        : 'Batch #${index + 1}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Obx(() => Text(
+                  '₹${row.lineTotal.value.toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
+                )),
+                if (totalRows > 1) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    icon: const Icon(PhosphorIconsRegular.trash, color: AppColors.error, size: 18),
+                    tooltip: 'Delete this batch',
+                    constraints: const BoxConstraints(),
+                    padding: const EdgeInsets.all(4),
+                    onPressed: () => controller.removeInwardBatchRow(index),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          // Fields Form
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Batch Number
+                _fieldLabel('Batch Number *'),
+                const SizedBox(height: 5),
+                TextFormField(
+                  controller: row.batchNumberController,
+                  textCapitalization: TextCapitalization.characters,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                  decoration: InputDecoration(
+                    hintText: 'e.g. B-2027-A',
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    prefixIcon: const Icon(PhosphorIconsRegular.barcode, size: 18, color: AppColors.textMutedLight),
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // Expiry Date & Mfg Date
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel('Expiry Date *'),
+                          const SizedBox(height: 5),
+                          InkWell(
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: exp ?? DateTime.now().add(const Duration(days: 365)),
+                                firstDate: DateTime.now(),
+                                lastDate: DateTime(2035),
+                              );
+                              if (picked != null) row.expiryDate.value = picked;
+                            },
+                            child: Container(
+                              height: 42,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                  color: isPast ? AppColors.error : AppColors.borderLight,
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                                color: isPast ? const Color(0xFFFFF0F0) : (isDark ? AppColors.surfaceDark : Colors.white),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      exp != null ? dateFormat.format(exp) : 'Pick Expiry',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: isPast ? AppColors.error : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                      ),
+                                    ),
+                                  ),
+                                  const Icon(PhosphorIconsRegular.calendarBlank, size: 15, color: AppColors.textMutedLight),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel('Mfg Date'),
+                          const SizedBox(height: 5),
+                          InkWell(
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: mfg ?? DateTime.now().subtract(const Duration(days: 30)),
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime.now(),
+                              );
+                              if (picked != null) row.mfgDate.value = picked;
+                            },
+                            child: Container(
+                              height: 42,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
+                                borderRadius: BorderRadius.circular(8),
+                                color: isDark ? AppColors.surfaceDark : Colors.white,
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      mfg != null ? dateFormat.format(mfg) : 'Pick Mfg',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 12, color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                    ),
+                                  ),
+                                  const Icon(PhosphorIconsRegular.calendarBlank, size: 15, color: AppColors.textMutedLight),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+
+                // Quantity & Unit Price
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel('Quantity *'),
+                          const SizedBox(height: 5),
+                          TextFormField(
+                            controller: row.quantityController,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                            ],
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            decoration: InputDecoration(
+                              hintText: '0',
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel('Unit Price (₹)'),
+                          const SizedBox(height: 5),
+                          TextFormField(
+                            controller: row.unitPriceController,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                            ],
+                            style: const TextStyle(fontSize: 13),
+                            decoration: InputDecoration(
+                              hintText: '0.00',
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+
+                // MRP & Line Total
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel('MRP (₹)'),
+                          const SizedBox(height: 5),
+                          TextFormField(
+                            controller: row.mrpController,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                            ],
+                            style: const TextStyle(fontSize: 13),
+                            decoration: InputDecoration(
+                              hintText: '0.00',
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel('Line Total'),
+                          const SizedBox(height: 5),
+                          Container(
+                            height: 42,
+                            alignment: Alignment.centerLeft,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                            ),
+                            child: Obx(() => Text(
+                              '₹${row.lineTotal.value.toStringAsFixed(2)}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            )),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String label) {
+    return Text(
+      label,
+      style: const TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textSecondaryLight,
       ),
     );
   }

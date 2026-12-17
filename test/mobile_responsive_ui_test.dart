@@ -1,11 +1,64 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:ayushka/app/core/utils/responsive_layout.dart';
 import 'package:ayushka/app/core/widgets/custom_pagination.dart';
 import 'package:ayushka/app/data/models/user_model.dart';
 import 'package:ayushka/app/data/models/treatment_model.dart';
+import 'package:ayushka/app/data/services/api_service.dart';
+import 'package:ayushka/app/data/services/storage_service.dart';
 import 'package:ayushka/app/modules/dashboard/widgets/mobile_drawer.dart';
+import 'package:ayushka/app/data/services/gaushala_session_service.dart';
+import 'package:ayushka/app/modules/treatment/dialogs/add_treatment_dialog.dart';
+import 'package:ayushka/app/modules/treatment/dialogs/administer_dose_dialog.dart';
 import 'package:ayushka/app/modules/treatment/widgets/dose_timeline_widget.dart';
+import 'package:ayushka/app/data/models/cow_model.dart';
+import 'package:ayushka/app/data/models/worker_model.dart';
+import 'package:ayushka/app/data/models/cow_heat_model.dart';
+import 'package:ayushka/app/data/models/breed_model.dart';
+import 'package:ayushka/app/data/models/cow_mating_model.dart';
+import 'package:ayushka/app/modules/heat/heat_controller.dart';
+import 'package:ayushka/app/modules/heat/heat_screen.dart';
+import 'package:ayushka/app/modules/heat/dialogs/add_heat_dialog.dart';
+import 'package:ayushka/app/modules/heat/dialogs/edit_heat_dialog.dart';
+import 'package:ayushka/app/modules/heat/dialogs/heat_details_dialog.dart';
+import 'package:ayushka/app/modules/mating/mating_controller.dart';
+import 'package:ayushka/app/modules/mating/dialogs/add_mating_dialog.dart';
+import 'package:ayushka/app/modules/mating/dialogs/edit_mating_dialog.dart';
+import 'package:ayushka/app/modules/mating/dialogs/mating_details_dialog.dart';
+import 'package:ayushka/app/modules/mating/dialogs/record_calving_dialog.dart';
+import 'package:ayushka/app/modules/mating/dialogs/record_pd_dialog.dart';
+
+class _FakeResponsiveApiService extends GetxService implements ApiService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.isMethod) {
+      if (invocation.memberName == #getCows) {
+        return Future.value(CowListResponse());
+      }
+      if (invocation.memberName == #getWorkers) {
+        return Future.value(WorkerPaginatedResult(items: [], total: 0, page: 1, limit: 10, totalPages: 1));
+      }
+      if (invocation.memberName == #getBreeds || invocation.memberName == #getBreedTypes) {
+        return Future.value(<BreedModel>[]);
+      }
+      if (invocation.memberName == #getActiveHeatAlerts) {
+        return Future.value(<CowHeatModel>[]);
+      }
+      return Future.value(null);
+    }
+    return super.noSuchMethod(invocation);
+  }
+}
+
+class _FakeResponsiveStorageService extends GetxService implements StorageService {
+  @override
+  UserModel? getUser() => null;
+  @override
+  String? getSelectedGaushalaId() => 'g-101';
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -652,6 +705,526 @@ void main() {
         expect(tester.takeException(), isNull, reason: 'Distribution card overflowed on width $width px');
         expect(find.text('Kailash Dairy Store'), findsOneWidget);
         expect(find.text('₹780.00'), findsOneWidget);
+      }
+    });
+
+    testWidgets('AdministerDoseDialog renders with zero overflow on mobile (320px - 414px) and desktop', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      Get.put<ApiService>(_FakeResponsiveApiService());
+      Get.put<StorageService>(_FakeResponsiveStorageService());
+
+      final testTreatment = CowTreatmentModel(
+        id: 't-101',
+        treatmentNumber: 'TRT-101',
+        gaushalaId: 'g-101',
+        cowId: 'c-001',
+        cowTagId: 'G001',
+        cowCalfName: 'Gayatri',
+        diseaseName: 'Mastitis',
+        diagnosisNotes: 'Bacterial infection in rear quarters',
+        severity: TreatmentSeverity.critical,
+        status: TreatmentStatus.underTreatment,
+        doctorName: 'Dr. Rajesh',
+        totalDoses: 4,
+        completedDoses: 2,
+        treatmentStartDate: DateTime.now().subtract(const Duration(days: 3)),
+        medicines: const [
+          DoseMedicineModel(
+            medicineName: 'Amoxicillin Trihydrate',
+            dosage: '10 ml',
+            unit: 'ML',
+            route: 'IM',
+            isStockItem: true,
+          ),
+        ],
+      );
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: AdministerDoseDialog(
+              treatment: testTreatment,
+              doseNumber: 3,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'AdministerDoseDialog overflowed on width $width px');
+        expect(find.text('Administer Dose #3'), findsOneWidget);
+        expect(find.text('Medicines Administered in this Dose'), findsOneWidget);
+        expect(find.text('Confirm Administer'), findsOneWidget);
+      }
+
+      // Desktop verification
+      tester.view.physicalSize = const Size(1280.0, 900.0);
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: AdministerDoseDialog(
+            treatment: testTreatment,
+            doseNumber: 3,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull, reason: 'AdministerDoseDialog overflowed on desktop 1280px');
+      expect(find.text('Confirm Administration'), findsOneWidget);
+    });
+
+    testWidgets('AddTreatmentDialog renders without overflow on mobile (320px - 414px)', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      Get.put<ApiService>(_FakeResponsiveApiService());
+      Get.put<StorageService>(_FakeResponsiveStorageService());
+      Get.put<GaushalaSessionService>(GaushalaSessionService());
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          const GetMaterialApp(
+            home: Scaffold(
+              body: AddTreatmentDialog(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'AddTreatmentDialog overflowed on width $width px');
+      }
+    });
+
+    testWidgets('AddTreatmentDialog Step 3 Prescribed Medicines renders without overflow on mobile (320px - 414px)', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      Get.put<ApiService>(_FakeResponsiveApiService());
+      Get.put<StorageService>(_FakeResponsiveStorageService());
+      Get.put<GaushalaSessionService>(GaushalaSessionService());
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          const GetMaterialApp(
+            home: Scaffold(
+              body: AddTreatmentDialog(initialStep: 2),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'AddTreatmentDialog Step 3 overflowed on width $width px');
+        expect(find.text('Initial Prescribed Medicines *'), findsOneWidget);
+        expect(find.text('From Inventory'), findsOneWidget);
+        expect(find.text('Outside Medicine'), findsOneWidget);
+      }
+    });
+
+    testWidgets('HeatScreen renders cleanly on mobile (320px - 414px) with 2x2 KPI cards and zero overflow', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      Get.put<ApiService>(_FakeResponsiveApiService());
+      Get.put<StorageService>(_FakeResponsiveStorageService());
+      Get.put<GaushalaSessionService>(GaushalaSessionService());
+      final heatController = Get.put<HeatController>(HeatController());
+
+      // Seed mock heat items & alerts
+      heatController.repeatHeatAlerts.assignAll([
+        const CowHeatModel(
+          id: 'heat-repeat-1',
+          gaushalaId: 'g-101',
+          cowId: 'cow-1',
+          cowTagId: 'COW-TAG-9999',
+          cowCalfName: 'Gauri Lakshmi',
+          consecutiveHeatCount: 3,
+          isRepeatHeatAlert: true,
+          status: HeatStatus.observed,
+          heatStage: HeatStage.standing,
+          intensity: HeatIntensity.strong,
+        ),
+      ]);
+      heatController.heats.assignAll([
+        const CowHeatModel(
+          id: 'heat-1',
+          gaushalaId: 'g-101',
+          cowId: 'cow-1',
+          cowTagId: 'COW-TAG-9999',
+          cowCalfName: 'Gauri Lakshmi',
+          consecutiveHeatCount: 3,
+          isRepeatHeatAlert: true,
+          status: HeatStatus.readyForMating,
+          heatStage: HeatStage.standing,
+          intensity: HeatIntensity.strong,
+        ),
+      ]);
+      heatController.mobileHeats.assignAll(heatController.heats);
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          const GetMaterialApp(
+            home: HeatScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'HeatScreen overflowed on width $width px');
+        expect(find.text('Heat Monitoring'), findsOneWidget);
+        expect(find.byType(TextField), findsOneWidget);
+        expect(find.text('Ready for Mating'), findsOneWidget);
+      }
+    });
+
+    testWidgets('AddHeatDialog renders without overflow across all mobile widths (320px - 414px)', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      Get.put<ApiService>(_FakeResponsiveApiService());
+      Get.put<StorageService>(_FakeResponsiveStorageService());
+      Get.put<GaushalaSessionService>(GaushalaSessionService());
+      Get.put<HeatController>(HeatController());
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          const GetMaterialApp(
+            home: Scaffold(
+              body: AddHeatDialog(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'AddHeatDialog overflowed on width $width px');
+        expect(find.text('Observation Date *'), findsOneWidget);
+        expect(find.text('Time / Shift'), findsOneWidget);
+        expect(find.text('Morning'), findsOneWidget);
+        expect(find.text('Record Heat'), findsOneWidget);
+        expect(find.text('Observed Heat Signs'), findsNothing);
+      }
+    });
+
+    testWidgets('EditHeatDialog renders without overflow across all mobile widths (320px - 414px)', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      Get.put<ApiService>(_FakeResponsiveApiService());
+      Get.put<StorageService>(_FakeResponsiveStorageService());
+      Get.put<GaushalaSessionService>(GaushalaSessionService());
+      Get.put<HeatController>(HeatController());
+
+      final mockHeat = CowHeatModel(
+        id: 'heat-edit-1',
+        gaushalaId: 'g-101',
+        cowId: 'cow-1',
+        cowTagId: 'COW-TAG-9999',
+        cowCalfName: 'Gauri Lakshmi',
+        heatDate: DateTime(2026, 10, 15),
+        heatTime: 'morning',
+        heatStage: HeatStage.standing,
+        intensity: HeatIntensity.strong,
+        status: HeatStatus.readyForMating,
+        heatSigns: const ['mucus_discharge', 'standing_heat'],
+        observedByWorkerName: 'Ramesh Patel',
+      );
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: Scaffold(
+              body: EditHeatDialog(heat: mockHeat),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'EditHeatDialog overflowed on width $width px');
+        expect(find.text('Update Heat Record'), findsOneWidget);
+        expect(find.text('Update Record'), findsOneWidget);
+        expect(find.text('Observed Signs'), findsNothing);
+      }
+    });
+
+    testWidgets('HeatDetailsDialog renders cleanly on mobile (320px - 414px) without text clipping or overflow', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      final mockHeat = CowHeatModel(
+        id: 'heat-detail-1',
+        gaushalaId: 'g-101',
+        cowId: 'cow-1',
+        cowTagId: 'COW-TAG-9999',
+        cowCalfName: 'Gauri Lakshmi Long Name That Should Not Overflow',
+        heatDate: DateTime(2026, 10, 15),
+        heatTime: 'morning',
+        heatStage: HeatStage.standing,
+        intensity: HeatIntensity.strong,
+        status: HeatStatus.readyForMating,
+        heatSigns: const ['mucus_discharge', 'bellowing'],
+        observedByWorkerName: 'Ramesh Patel Senior Gaupalak',
+      );
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: Scaffold(
+              body: HeatDetailsDialog(heat: mockHeat),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'HeatDetailsDialog overflowed on width $width px');
+        expect(find.text('Heat Cycle Observation'), findsOneWidget);
+      }
+    });
+
+    testWidgets('AddMatingDialog renders without overflow across all mobile widths (320px - 414px)', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      Get.put<ApiService>(_FakeResponsiveApiService());
+      Get.put<StorageService>(_FakeResponsiveStorageService());
+      Get.put<GaushalaSessionService>(GaushalaSessionService());
+      Get.put<MatingController>(MatingController());
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          const GetMaterialApp(
+            home: Scaffold(
+              body: AddMatingDialog(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'AddMatingDialog overflowed on width $width px');
+        expect(find.text('Record Cow Insemination'), findsOneWidget);
+        expect(find.text('Artificial Insemination (AI)'), findsWidgets);
+      }
+    });
+
+    testWidgets('EditMatingDialog renders without overflow across all mobile widths (320px - 414px)', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      Get.put<ApiService>(_FakeResponsiveApiService());
+      Get.put<StorageService>(_FakeResponsiveStorageService());
+      Get.put<GaushalaSessionService>(GaushalaSessionService());
+      Get.put<MatingController>(MatingController());
+
+      final mockMating = CowMatingModel(
+        id: 'mating-edit-1',
+        gaushalaId: 'g-101',
+        cowId: 'cow-1',
+        cowTagId: 'COW-TAG-9999',
+        cowCalfName: 'Gauri Lakshmi',
+        matingDate: DateTime.now().subtract(const Duration(days: 10)),
+        matingTime: 'morning',
+        matingType: MatingType.artificial,
+        semenStrawCode: 'STRAW-777',
+        inseminatorName: 'Dr. Varma',
+      );
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: Scaffold(
+              body: EditMatingDialog(mating: mockMating),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'EditMatingDialog overflowed on width $width px');
+        expect(find.text('Update Mating Record'), findsOneWidget);
+        expect(find.text('Cancel'), findsOneWidget);
+      }
+    });
+
+    testWidgets('RecordPDDialog renders without overflow across all mobile widths (320px - 414px)', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      Get.put<ApiService>(_FakeResponsiveApiService());
+      Get.put<StorageService>(_FakeResponsiveStorageService());
+      Get.put<GaushalaSessionService>(GaushalaSessionService());
+      Get.put<MatingController>(MatingController());
+
+      final mockMating = CowMatingModel(
+        id: 'mating-pd-1',
+        gaushalaId: 'g-101',
+        cowId: 'cow-1',
+        cowTagId: 'COW-TAG-9999',
+        cowCalfName: 'Gauri Lakshmi',
+        matingDate: DateTime.now().subtract(const Duration(days: 50)),
+        expectedPDDate: DateTime.now().add(const Duration(days: 10)),
+        inseminatorName: 'Dr. Varma',
+      );
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: Scaffold(
+              body: RecordPDDialog(mating: mockMating),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'RecordPDDialog overflowed on width $width px');
+        expect(find.text('Pregnancy Diagnosis (PD)'), findsOneWidget);
+        expect(find.text('Confirm Pregnancy'), findsOneWidget);
+      }
+    });
+
+    testWidgets('MatingDetailsDialog renders without overflow across all mobile widths (320px - 414px)', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      final mockMating = CowMatingModel(
+        id: 'mating-detail-1',
+        gaushalaId: 'g-101',
+        cowId: 'cow-1',
+        cowTagId: 'JARSHI001',
+        cowCalfName: 'Kaveri',
+        matingDate: DateTime(2026, 10, 13),
+        matingTime: 'morning',
+        matingType: MatingType.natural,
+        status: MatingStatus.pregnant,
+        expectedPDDate: DateTime(2026, 12, 12),
+        pdDate: DateTime(2026, 10, 13),
+        pdResult: PDResult.positive,
+        expectedCalvingDate: DateTime(2027, 7, 22),
+      );
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: Scaffold(
+              body: MatingDetailsDialog(mating: mockMating),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'MatingDetailsDialog overflowed on width $width px');
+        expect(find.text('Breeding & Mating Record'), findsWidgets);
+        expect(find.text('Cow Tag & Name'), findsOneWidget);
+        expect(find.text('Mating Date & Time'), findsOneWidget);
+        expect(find.text('Expected Calving Date (~282d)'), findsOneWidget);
+        expect(find.text('Close'), findsOneWidget);
+        expect(find.text('Edit Record'), findsOneWidget);
+      }
+    });
+
+    testWidgets('RecordCalvingDialog renders without overflow across all mobile widths (320px - 414px)', (WidgetTester tester) async {
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        Get.reset();
+      });
+
+      Get.put<ApiService>(_FakeResponsiveApiService());
+      Get.put<StorageService>(_FakeResponsiveStorageService());
+      Get.put<GaushalaSessionService>(GaushalaSessionService());
+      Get.put<MatingController>(MatingController());
+
+      final mockMating = CowMatingModel(
+        id: 'mating-calving-1',
+        gaushalaId: 'g-101',
+        cowId: 'cow-1',
+        cowTagId: 'JARSHI001',
+        cowCalfName: 'Kaveri',
+        matingDate: DateTime(2026, 1, 1),
+        status: MatingStatus.pregnant,
+        expectedCalvingDate: DateTime(2026, 10, 10),
+      );
+
+      for (final width in mobileWidths) {
+        tester.view.physicalSize = Size(width, 850.0);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: Scaffold(
+              body: RecordCalvingDialog(mating: mockMating),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'RecordCalvingDialog overflowed on width $width px');
+        expect(find.text('Record Calving Event'), findsOneWidget);
+        expect(find.text('Record Calving'), findsOneWidget);
       }
     });
   });

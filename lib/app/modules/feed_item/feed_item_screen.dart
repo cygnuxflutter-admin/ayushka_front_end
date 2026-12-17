@@ -136,9 +136,19 @@ class FeedItemScreen extends GetView<FeedItemController> {
   Widget _buildMobileScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: 'Back',
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Get.offAllNamed(AppRoutes.dashboard);
+            }
+          },
+        ),
         title: const Text('Feed Items Master'),
         actions: [
-          const NotificationBellWidget(),
           Obx(() {
             final isBusy = controller.isRefreshing.value || controller.isLoading.value;
             return IconButton(

@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../../app/core/utils/print_helper.dart';
+import '../../../../app/core/utils/responsive_layout.dart';
 import '../../../../app/core/values/app_colors.dart';
 import '../../../../app/core/widgets/custom_snackbar.dart';
 import '../../../data/models/treatment_model.dart';
@@ -20,6 +21,14 @@ class PrintTreatmentSummaryDialog extends StatefulWidget {
   });
 
   static void show(BuildContext context, {required CowTreatmentModel treatment}) {
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (ctx) => PrintTreatmentSummaryDialog(treatment: treatment),
+        ),
+      );
+      return;
+    }
     showDialog(
       context: context,
       builder: (ctx) => PrintTreatmentSummaryDialog(treatment: treatment),
@@ -375,48 +384,12 @@ class _PrintTreatmentSummaryDialogState extends State<PrintTreatmentSummaryDialo
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 850),
-        child: Column(
-          children: [
-            // Top Bar
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                    width: 1,
-                  ),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(PhosphorIconsRegular.printer, color: AppColors.primary, size: 22),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'Veterinary Medical Case Summary',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-            ),
-
-            // Printable Document Sheet (Preview)
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24.0),
-                child: Container(
+    // Printable Document Sheet (Preview)
+    final documentSheet = SingleChildScrollView(
+      padding: EdgeInsets.all(isMobile ? 12.0 : 24.0),
+      child: Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
                     color: isDark ? AppColors.cardDark : Colors.white,
@@ -634,40 +607,39 @@ class _PrintTreatmentSummaryDialogState extends State<PrintTreatmentSummaryDialo
                     ],
                   ),
                 ),
-              ),
-            ),
+              );
 
-            // Footer / Print Action
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                    width: 1,
-                  ),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Close'),
-                  ),
-                  const SizedBox(width: 12),
-                  OutlinedButton.icon(
+    // Footer / Print Action
+    final footer = Container(
+      padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 24, vertical: isMobile ? 12 : 16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.surfaceDark : Colors.white,
+        border: Border(
+          top: BorderSide(
+            color: isDark ? AppColors.borderDark : AppColors.borderLight,
+            width: 1,
+          ),
+        ),
+      ),
+      child: isMobile
+          ? Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
                     onPressed: _isPrinting ? null : _handleDownload,
                     icon: const Icon(PhosphorIconsRegular.downloadSimple, size: 16),
                     label: const Text('Save PDF'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.primary,
                       side: const BorderSide(color: AppColors.primary),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  ElevatedButton.icon(
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton.icon(
                     onPressed: _isPrinting ? null : _handlePrint,
                     icon: _isPrinting
                         ? const SizedBox(
@@ -676,18 +648,116 @@ class _PrintTreatmentSummaryDialogState extends State<PrintTreatmentSummaryDialo
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
                         : const Icon(PhosphorIconsRegular.printer, size: 16),
-                    label: Text(_isPrinting ? 'Preparing Print...' : 'Print Medical Record'),
+                    label: Text(_isPrinting ? 'Printing...' : 'Print Record'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                   ),
+                ),
+              ],
+            )
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Close'),
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton.icon(
+                  onPressed: _isPrinting ? null : _handleDownload,
+                  icon: const Icon(PhosphorIconsRegular.downloadSimple, size: 16),
+                  label: const Text('Save PDF'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.primary),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                ElevatedButton.icon(
+                  onPressed: _isPrinting ? null : _handlePrint,
+                  icon: _isPrinting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(PhosphorIconsRegular.printer, size: 16),
+                  label: Text(_isPrinting ? 'Preparing Print...' : 'Print Medical Record'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ],
+            ),
+    );
+
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: isDark ? AppColors.surfaceDark : const Color(0xFFF9FAF7),
+        appBar: AppBar(
+          title: const Text(
+            'Medical Case Summary',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          elevation: 0,
+        ),
+        body: SafeArea(child: documentSheet),
+        bottomNavigationBar: footer,
+      );
+    }
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 850),
+        child: Column(
+          children: [
+            // Top Bar
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                    width: 1,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(PhosphorIconsRegular.printer, color: AppColors.primary, size: 22),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'Veterinary Medical Case Summary',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
                 ],
               ),
             ),
+            Expanded(child: documentSheet),
+            footer,
           ],
         ),
       ),

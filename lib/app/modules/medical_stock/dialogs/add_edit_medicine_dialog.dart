@@ -13,6 +13,7 @@ import '../../../core/widgets/custom_snackbar.dart';
 import '../../../core/widgets/custom_text_field.dart';
 import '../../../data/models/medical_item_model.dart';
 import '../medical_stock_controller.dart';
+import '../views/add_medicine_screen.dart';
 import '../views/edit_medicine_screen.dart';
 
 /// Modal dialog for adding or editing a Medicine SKU in the Medicine Master.
@@ -25,8 +26,12 @@ class AddEditMedicineDialog extends StatefulWidget {
   const AddEditMedicineDialog({super.key, this.existingItem});
 
   static Future<void> show(BuildContext context, {MedicalItemModel? existingItem}) async {
-    if (existingItem != null && ResponsiveLayout.isMobile(context)) {
-      await Get.to(() => EditMedicineScreen(item: existingItem));
+    if (ResponsiveLayout.isMobile(context)) {
+      if (existingItem != null) {
+        await Get.to(() => EditMedicineScreen(item: existingItem));
+      } else {
+        await Get.to(() => const AddMedicineScreen());
+      }
       return;
     }
     return showDialog<void>(

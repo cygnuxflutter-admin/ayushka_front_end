@@ -2,6 +2,7 @@ import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../utils/responsive_layout.dart';
 import '../values/app_colors.dart';
 import '../values/app_constants.dart';
 
@@ -60,6 +61,7 @@ class CustomDropdownSearch<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
 
     final list = items.toList();
     T? currentItem;
@@ -74,6 +76,102 @@ class CustomDropdownSearch<T> extends StatelessWidget {
         }
       }
     }
+
+    final cleanLabel = (label ?? hint).replaceAll('*', '').trim();
+
+    final searchField = TextFieldProps(
+      autofocus: false,
+      style: TextStyle(fontSize: 14, color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+      decoration: InputDecoration(
+        hintText: searchHint ?? (label != null ? 'Search $cleanLabel...' : 'Search...'),
+        hintStyle: TextStyle(fontSize: 13, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
+        prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass, size: 16, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        filled: true,
+        fillColor: isDark ? AppColors.surfaceDark : AppColors.backgroundLight,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+        ),
+      ),
+    );
+
+    final itemWidgetBuilder = customItemBuilder ??
+        (context, item, isDisabled, isSelected) {
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            color: isSelected ? AppColors.primary.withValues(alpha: isDark ? 0.16 : 0.08) : Colors.transparent,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    itemAsString(item),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                      color: isSelected ? AppColors.primary : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                    ),
+                  ),
+                ),
+                if (isSelected) const Icon(PhosphorIconsRegular.check, size: 16, color: AppColors.primary),
+              ],
+            ),
+          );
+        };
+
+    final PopupProps<T> popupProps = isMobile
+        ? PopupProps<T>.modalBottomSheet(
+            showSearchBox: searchable,
+            modalBottomSheetProps: ModalBottomSheetProps(
+              backgroundColor: isDark ? AppColors.cardDark : AppColors.surfaceLight,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              isScrollControlled: true,
+              showDragHandle: true,
+            ),
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.75,
+            ),
+            searchFieldProps: searchField,
+            itemBuilder: itemWidgetBuilder,
+            title: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                cleanLabel,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                ),
+              ),
+            ),
+          )
+        : PopupProps<T>.menu(
+            showSearchBox: searchable,
+            fit: FlexFit.loose,
+            constraints: BoxConstraints(maxHeight: popupMaxHeight),
+            menuProps: MenuProps(
+              backgroundColor: isDark ? AppColors.cardDark : AppColors.surfaceLight,
+              elevation: 4,
+              barrierColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppConstants.defaultBorderRadius),
+                side: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight),
+              ),
+            ),
+            searchFieldProps: searchField,
+            itemBuilder: itemWidgetBuilder,
+          );
 
     final Widget dropdownWidget = DropdownSearch<T>(
       key: key ?? ValueKey('custom_dropdown_${label ?? hint}_$enabled'),
@@ -197,69 +295,7 @@ class CustomDropdownSearch<T> extends StatelessWidget {
           ),
         ),
       ),
-      popupProps: PopupProps.menu(
-        showSearchBox: searchable,
-        fit: FlexFit.loose,
-        constraints: BoxConstraints(maxHeight: popupMaxHeight),
-        menuProps: MenuProps(
-          backgroundColor: isDark ? AppColors.cardDark : AppColors.surfaceLight,
-
-          elevation: 4,
-          barrierColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppConstants.defaultBorderRadius),
-            side: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight),
-          ),
-        ),
-        searchFieldProps: TextFieldProps(
-          autofocus: true,
-          style: TextStyle(fontSize: 14, color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
-          decoration: InputDecoration(
-            hintText: searchHint ?? (label != null ? 'Search ${label!.replaceAll('*', '').trim()}...' : 'Search...'),
-            hintStyle: TextStyle(fontSize: 13, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
-            prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass, size: 16, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            filled: true,
-            fillColor: isDark ? AppColors.surfaceDark : AppColors.backgroundLight,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-            ),
-          ),
-        ),
-        itemBuilder:
-            customItemBuilder ??
-            (context, item, isDisabled, isSelected) {
-              return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                color: isSelected ? AppColors.primary.withValues(alpha: isDark ? 0.16 : 0.08) : Colors.transparent,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        itemAsString(item),
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                          color: isSelected ? AppColors.primary : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
-                        ),
-                      ),
-                    ),
-                    if (isSelected) const Icon(PhosphorIconsRegular.check, size: 16, color: AppColors.primary),
-                  ],
-                ),
-              );
-            },
-      ),
+      popupProps: popupProps,
     );
 
     if (label == null || label!.isEmpty) {

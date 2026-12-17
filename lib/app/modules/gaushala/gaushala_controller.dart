@@ -4,22 +4,20 @@ import '../../core/values/app_colors.dart';
 import '../../core/widgets/custom_button.dart';
 import '../../core/widgets/custom_snackbar.dart';
 import '../../core/widgets/custom_text_field.dart';
-import '../../core/values/permission_constants.dart';
 import '../../data/models/gaushala_model.dart';
 import '../../data/models/user_model.dart';
 import '../../data/services/api_service.dart';
 import '../../data/services/gaushala_session_service.dart';
-import '../../data/services/permission_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
+import '../../core/utils/responsive_layout.dart';
+import 'views/add_gaushala_screen.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 /// Controller managing Gaushalas Master state, operations, and navigation.
 class GaushalaController extends GetxController {
   final ApiService _apiService = Get.find<ApiService>();
   final StorageService _storageService = Get.find<StorageService>();
-  final PermissionService? _permissionService =
-      Get.isRegistered<PermissionService>() ? Get.find<PermissionService>() : null;
 
   bool get isSuperAdmin =>
       currentUser.value?.isSuperAdmin ??
@@ -216,6 +214,12 @@ class GaushalaController extends GetxController {
       CustomSnackbar.showError(
         title: 'Access Denied',
         message: 'You do not have permission to add gaushalas.',
+      );
+      return;
+    }
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AddGaushalaScreen()),
       );
       return;
     }

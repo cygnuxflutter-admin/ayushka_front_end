@@ -11,6 +11,8 @@ import '../../data/services/api_service.dart';
 import '../../data/services/permission_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
+import '../../core/utils/responsive_layout.dart';
+import 'views/add_breed_screen.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 /// Controller managing Breed Master state, operations, and navigation.
@@ -217,6 +219,12 @@ class BreedController extends GetxController {
       CustomSnackbar.showWarning(
         title: 'Access Denied',
         message: 'You do not have permission to add cattle breeds.',
+      );
+      return;
+    }
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AddBreedScreen()),
       );
       return;
     }

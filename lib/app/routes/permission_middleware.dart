@@ -95,6 +95,7 @@ class RoutePermissionRegistry {
   static PermissionGuardMiddleware forRoute(String route) {
     switch (route) {
       case AppRoutes.cows:
+      case AppRoutes.cowDetails:
         return PermissionGuardMiddleware(
           requiredModule: PermissionModules.cow,
           requiredSubModule: PermissionSubModules.cowList,
@@ -113,6 +114,8 @@ class RoutePermissionRegistry {
           requiredAction: PermissionAction.edit,
         );
       case AppRoutes.sheds:
+      case AppRoutes.shedCows:
+      case AppRoutes.shedCowList:
         return PermissionGuardMiddleware(
           requiredModule: PermissionModules.shed,
           requiredSubModule: PermissionSubModules.shedList,
@@ -193,6 +196,7 @@ class RoutePermissionRegistry {
           requiredAction: PermissionAction.view,
         );
       case AppRoutes.milk:
+      case AppRoutes.milkSummary:
         return PermissionGuardMiddleware(
           requiredModule: PermissionModules.milkMgmt,
           requiredSubModule: PermissionSubModules.milkProduction,

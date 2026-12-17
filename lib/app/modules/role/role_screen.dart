@@ -129,9 +129,19 @@ class RoleScreen extends GetView<RoleController> {
   Widget _buildMobileScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: 'Back',
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Get.offAllNamed(AppRoutes.dashboard);
+            }
+          },
+        ),
         title: const Text('Roles Master'),
         actions: [
-          const NotificationBellWidget(),
           Obx(() {
             final isBusy = controller.isRefreshing.value || controller.isLoading.value;
             return IconButton(

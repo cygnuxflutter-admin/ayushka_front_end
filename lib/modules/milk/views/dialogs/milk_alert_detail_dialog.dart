@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import 'package:ayushka/app/core/utils/responsive_layout.dart';
 import 'package:ayushka/app/core/values/app_colors.dart';
 import 'package:ayushka/app/core/widgets/custom_button.dart';
 import 'package:ayushka/app/data/models/notification_model.dart';
@@ -151,13 +152,25 @@ class MilkAlertDetailDialog extends StatelessWidget {
     this.onViewTab,
   });
 
-  /// Static helper to trigger the dialog smoothly
+  /// Static helper to trigger the dialog or mobile screen smoothly
   static Future<void> show(
     BuildContext context, {
     required NotificationModel notification,
     VoidCallback? onRunAnalysis,
     VoidCallback? onViewTab,
   }) async {
+    if (ResponsiveLayout.isMobile(context)) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (ctx) => MilkAlertDetailDialog(
+            notification: notification,
+            onRunAnalysis: onRunAnalysis,
+            onViewTab: onViewTab,
+          ),
+        ),
+      );
+      return;
+    }
     await Get.dialog(
       MilkAlertDetailDialog(
         notification: notification,
@@ -172,7 +185,69 @@ class MilkAlertDetailDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
     final parsed = ParsedMilkAlert.fromNotification(notification);
+
+    final scrollableContent = SingleChildScrollView(
+      padding: EdgeInsets.all(isMobile ? 16.0 : 0.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Alert Status Banner Strip
+          _buildAlertStatusStrip(isDark, parsed),
+          const SizedBox(height: 18),
+
+          // Metric Comparison Matrix
+          _buildYieldMetrics(isDark, parsed),
+          const SizedBox(height: 18),
+
+          // Raw Message Box
+          _buildNoticeBox(isDark, parsed),
+          const SizedBox(height: 18),
+
+          // Farm / Vet Advisory Checklist
+          _buildActionAdvisory(isDark, parsed),
+        ],
+      ),
+    );
+
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: isDark ? const Color(0xFF1B281B) : Colors.white,
+        appBar: AppBar(
+          title: Text(
+            'Milk Alert: ${parsed.cowTag}',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          elevation: 0,
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(child: scrollableContent),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1B281B) : Colors.white,
+                  border: Border(
+                    top: BorderSide(
+                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                      width: 1,
+                    ),
+                  ),
+                ),
+                child: _buildActionFooter(context, isDark),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -195,27 +270,7 @@ class MilkAlertDetailDialog extends StatelessWidget {
 
               // Scrollable Content
               Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Alert Status Banner Strip
-                      _buildAlertStatusStrip(isDark, parsed),
-                      const SizedBox(height: 18),
-
-                      // Metric Comparison Matrix
-                      _buildYieldMetrics(isDark, parsed),
-                      const SizedBox(height: 18),
-
-                      // Raw Message Box
-                      _buildNoticeBox(isDark, parsed),
-                      const SizedBox(height: 18),
-
-                      // Farm / Vet Advisory Checklist
-                      _buildActionAdvisory(isDark, parsed),
-                    ],
-                  ),
-                ),
+                child: scrollableContent,
               ),
 
               const SizedBox(height: 16),

@@ -6,6 +6,8 @@ import 'package:ayushka/app/data/models/cow_heat_model.dart';
 import 'package:ayushka/app/data/models/cow_mating_model.dart';
 import 'package:ayushka/app/data/models/dashboard_alerts_model.dart';
 import 'package:ayushka/app/modules/dashboard/widgets/breeding_alert_card.dart';
+import 'package:ayushka/app/modules/heat/dialogs/heat_details_dialog.dart';
+import 'package:ayushka/modules/milk/models/milk_distribution_model.dart';
 
 void main() {
   group('Cow Heat Model Tests', () {
@@ -307,6 +309,63 @@ void main() {
       expect(validRecord.daysToPDCheck, 60);
       expect(validRecord.hasPDInconsistency, isFalse);
     });
+
+    test('CowMatingModel validates fixed delivery gestation boundaries (260-305 days)', () {
+      final tooEarly = CowMatingModel(
+        id: 'early',
+        gaushalaId: 'g-1',
+        cowId: 'c-1',
+        cowTagId: 'JARSHI001',
+        matingDate: DateTime(2026, 1, 1),
+        actualCalvingDate: DateTime(2026, 8, 1), // 212 days (< 260)
+        status: MatingStatus.calved,
+      );
+      expect(tooEarly.hasGestationInconsistency, isTrue);
+
+      final tooLate = CowMatingModel(
+        id: 'late',
+        gaushalaId: 'g-1',
+        cowId: 'c-1',
+        cowTagId: 'JARSHI001',
+        matingDate: DateTime(2026, 1, 1),
+        actualCalvingDate: DateTime(2026, 12, 1), // 334 days (> 305)
+        status: MatingStatus.calved,
+      );
+      expect(tooLate.hasGestationInconsistency, isTrue);
+
+      final viablePreterm = CowMatingModel(
+        id: 'preterm',
+        gaushalaId: 'g-1',
+        cowId: 'c-1',
+        cowTagId: 'JARSHI001',
+        matingDate: DateTime(2026, 1, 1),
+        actualCalvingDate: DateTime(2026, 9, 25), // 267 days (260-305 viable)
+        status: MatingStatus.calved,
+      );
+      expect(viablePreterm.hasGestationInconsistency, isFalse);
+    });
+
+    test('CowMatingModel automatically flags Repeat Breeder after 3 attempts', () {
+      final thirdAttempt = CowMatingModel(
+        id: 'attempt-3',
+        gaushalaId: 'g-1',
+        cowId: 'c-1',
+        cowTagId: 'JARSHI001',
+        attemptCount: 3,
+        matingDate: DateTime(2026, 10, 21),
+      );
+      expect(thirdAttempt.isHighAlert, isTrue);
+
+      final firstAttempt = CowMatingModel(
+        id: 'attempt-1',
+        gaushalaId: 'g-1',
+        cowId: 'c-1',
+        cowTagId: 'JARSHI001',
+        attemptCount: 1,
+        matingDate: DateTime(2026, 8, 10),
+      );
+      expect(firstAttempt.isHighAlert, isFalse);
+    });
   });
 
   group('Dashboard Alerts Summary Integration Tests', () {
@@ -536,6 +595,10 @@ void main() {
       expect(MatingType.natural.icon, isNot(PhosphorIconsRegular.pawPrint));
     });
 
+    test('RecipientType.calfFeeding uses cow icon instead of paw or pets icon', () {
+      expect(RecipientType.calfFeeding.icon, PhosphorIconsRegular.cow);
+    });
+
     testWidgets('ChoiceChip and FilterChip display visible white text when selected', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -722,6 +785,71 @@ void main() {
       final resultJarshi = list.where((h) => matches(h, 'JARSHI')).toList();
       expect(resultJarshi.length, 1);
       expect(resultJarshi.first.id, 'h-1');
+    });
+
+    testWidgets('HeatDetailsDialog for mated cow does not render redundant Close text button', (tester) async {
+      final matedHeat = CowHeatModel(
+        id: 'h-mated',
+        gaushalaId: 'g-1',
+        cowId: 'c-1',
+        cowTagId: 'JARSHI001',
+        cowCalfName: 'Kaveri',
+        cowBreedName: 'Indigenous',
+        heatDate: DateTime(2026, 10, 13),
+        heatTime: 'morning',
+        heatStage: HeatStage.standing,
+        intensity: HeatIntensity.mild,
+        status: HeatStatus.mated,
+        consecutiveHeatCount: 1,
+        observedByWorkerName: 'RamuKaka',
+        heatSigns: ['MUCUS_DISCHARGE'],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HeatDetailsDialog(heat: matedHeat),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Heat Cycle Observation'), findsOneWidget);
+      expect(find.text('Mated'), findsOneWidget);
+      // Close text button in footer is removed
+      expect(find.widgetWithText(OutlinedButton, 'Close'), findsNothing);
+      expect(find.text('Close'), findsNothing);
+      // Header close icon button is present
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    });
+
+    testWidgets('HeatDetailsDialog for readyForMating cow renders Record Mating action without Close button', (tester) async {
+      final readyHeat = CowHeatModel(
+        id: 'h-ready',
+        gaushalaId: 'g-1',
+        cowId: 'c-1',
+        cowTagId: 'JARSHI001',
+        cowCalfName: 'Kaveri',
+        heatDate: DateTime(2026, 10, 13),
+        heatStage: HeatStage.standing,
+        intensity: HeatIntensity.strong,
+        status: HeatStatus.readyForMating,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HeatDetailsDialog(heat: readyHeat),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Record Mating For This Cow'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Close'), findsNothing);
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
     });
   });
 }

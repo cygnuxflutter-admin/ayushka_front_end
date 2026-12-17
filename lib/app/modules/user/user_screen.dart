@@ -66,7 +66,13 @@ class UserScreen extends GetView<UserController> {
                         constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [_buildBreadcrumbAndActionBar(context), const SizedBox(height: 24), _buildUsersTableCard(context)],
+                          children: [
+                            _buildBreadcrumbAndActionBar(context),
+                            const SizedBox(height: 20),
+                            _buildUserSummaryMetrics(context, isDark: Theme.of(context).brightness == Brightness.dark),
+                            const SizedBox(height: 24),
+                            _buildUsersTableCard(context),
+                          ],
                         ),
                       ),
                     ),
@@ -112,7 +118,15 @@ class UserScreen extends GetView<UserController> {
       drawer: Obx(() => MobileDrawer(currentUser: controller.currentUser.value, onLogout: controller.logout)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20.0),
-        child: Column(children: [_buildSearchAndFilters(context, isMobile: false), const SizedBox(height: 16), _buildUsersCardsList(context)]),
+        child: Column(
+          children: [
+            _buildUserSummaryMetrics(context, isDark: Theme.of(context).brightness == Brightness.dark, isCompact: true),
+            const SizedBox(height: 16),
+            _buildSearchAndFilters(context, isMobile: false),
+            const SizedBox(height: 16),
+            _buildUsersCardsList(context),
+          ],
+        ),
       ),
     );
   }
@@ -123,9 +137,19 @@ class UserScreen extends GetView<UserController> {
   Widget _buildMobileScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: 'Back',
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Get.offAllNamed(AppRoutes.dashboard);
+            }
+          },
+        ),
         title: const Text('Users Master'),
         actions: [
-          const NotificationBellWidget(),
           Obx(() {
             final isBusy = controller.isRefreshing.value || controller.isLoading.value;
             return IconButton(
@@ -168,7 +192,15 @@ class UserScreen extends GetView<UserController> {
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16.0),
-            child: Column(children: [_buildSearchAndFilters(context, isMobile: true), const SizedBox(height: 16), _buildUsersCardsList(context)]),
+            child: Column(
+              children: [
+                _buildUserSummaryMetrics(context, isDark: Theme.of(context).brightness == Brightness.dark, isCompact: true),
+                const SizedBox(height: 14),
+                _buildSearchAndFilters(context, isMobile: true),
+                const SizedBox(height: 16),
+                _buildUsersCardsList(context),
+              ],
+            ),
           ),
         ),
       ),
@@ -301,6 +333,212 @@ class UserScreen extends GetView<UserController> {
   }
 
   // -------------------------------------------------------------
+  // USER SUMMARY METRIC CARDS (KPI STRIP)
+  // -------------------------------------------------------------
+  Widget _buildUserSummaryMetrics(BuildContext context, {required bool isDark, bool isCompact = false}) {
+    return Obx(() {
+      final total = controller.countAllUsers;
+      final active = controller.countActiveUsers;
+      final inactive = controller.countInactiveUsers;
+      final admins = controller.countAdminUsers;
+      final currentFilter = controller.selectedStatusFilter.value;
+
+      final cards = [
+        _UserMetricData(
+          title: 'Total Personnel',
+          value: '$total',
+          subtitle: 'System Accounts',
+          icon: PhosphorIconsRegular.users,
+          color: AppColors.primary,
+          filterKey: 'all',
+          isActive: currentFilter == 'all',
+        ),
+        _UserMetricData(
+          title: 'Active Accounts',
+          value: '$active',
+          subtitle: 'Authorized Login',
+          icon: PhosphorIconsRegular.userCheck,
+          color: const Color(0xFF10B981),
+          filterKey: 'active',
+          isActive: currentFilter == 'active',
+        ),
+        _UserMetricData(
+          title: 'Inactive Accounts',
+          value: '$inactive',
+          subtitle: 'Access Suspended',
+          icon: PhosphorIconsRegular.userMinus,
+          color: const Color(0xFFEF4444),
+          filterKey: 'inactive',
+          isActive: currentFilter == 'inactive',
+        ),
+        _UserMetricData(
+          title: 'Admins & Managers',
+          value: '$admins',
+          subtitle: 'Privileged Staff',
+          icon: PhosphorIconsRegular.shieldStar,
+          color: const Color(0xFFF59E0B),
+          filterKey: 'admin',
+          isActive: currentFilter == 'admin',
+        ),
+      ];
+
+      if (isCompact) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isVeryNarrow = constraints.maxWidth < 420;
+            if (isVeryNarrow) {
+              return Column(
+                children: [
+                  _buildUserMetricTile(context, cards[0], isDark: isDark, isCompact: true),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(child: _buildUserMetricTile(context, cards[1], isDark: isDark, isCompact: true)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _buildUserMetricTile(context, cards[2], isDark: isDark, isCompact: true)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _buildUserMetricTile(context, cards[3], isDark: isDark, isCompact: true),
+                ],
+              );
+            }
+            return Row(
+              children: cards.map((c) {
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                    child: _buildUserMetricTile(context, c, isDark: isDark, isCompact: true),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        );
+      }
+
+      return Row(
+        children: cards.map((c) {
+          return Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6.0),
+              child: _buildUserMetricTile(context, c, isDark: isDark),
+            ),
+          );
+        }).toList(),
+      );
+    });
+  }
+
+  Widget _buildUserMetricTile(BuildContext context, _UserMetricData data, {required bool isDark, bool isCompact = false}) {
+    return _HoverableUserMetricTile(
+      data: data,
+      isDark: isDark,
+      isCompact: isCompact,
+      onTap: () => controller.setQuickStatusFilter(data.filterKey),
+    );
+  }
+
+  // -------------------------------------------------------------
+  // 1-TAP QUICK STATUS FILTER CHIPS
+  // -------------------------------------------------------------
+  Widget _buildQuickStatusFilterChips(BuildContext context, bool isDark, {bool isMobile = false}) {
+    return Obx(() {
+      final selected = controller.selectedStatusFilter.value;
+
+      final chips = [
+        _UserChipData(key: 'all', label: 'All Users', icon: PhosphorIconsRegular.users, count: controller.countAllUsers, color: AppColors.primary),
+        _UserChipData(key: 'active', label: 'Active', icon: PhosphorIconsRegular.userCheck, count: controller.countActiveUsers, color: const Color(0xFF10B981)),
+        _UserChipData(key: 'inactive', label: 'Inactive', icon: PhosphorIconsRegular.userMinus, count: controller.countInactiveUsers, color: const Color(0xFFEF4444)),
+        _UserChipData(key: 'admin', label: 'Admins', icon: PhosphorIconsRegular.shieldStar, count: controller.countAdminUsers, color: const Color(0xFFF59E0B)),
+      ];
+
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isMobile ? 0 : 20,
+          vertical: isMobile ? 0 : 10,
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: chips.map((chip) {
+              final isChipActive = selected == chip.key;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8.0),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => controller.setQuickStatusFilter(chip.key),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: isChipActive
+                            ? chip.color.withValues(alpha: isDark ? 0.28 : 0.14)
+                            : (isDark ? AppColors.surfaceDark : const Color(0xFFF8FAFC)),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isChipActive
+                              ? chip.color
+                              : (isDark ? AppColors.borderDark : const Color(0xFFE2E8F0)),
+                          width: isChipActive ? 1.4 : 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            chip.icon,
+                            size: 14,
+                            color: isChipActive ? chip.color : (isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            chip.label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isChipActive ? FontWeight.bold : FontWeight.w500,
+                              color: isChipActive
+                                  ? (isDark ? Colors.white : chip.color)
+                                  : (isDark ? AppColors.textSecondaryDark : AppColors.textPrimaryLight),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: isChipActive
+                                  ? chip.color
+                                  : (isDark ? Colors.white12 : Colors.grey.shade200),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${chip.count}',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: isChipActive
+                                    ? Colors.white
+                                    : (isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      );
+    });
+  }
+
+  // -------------------------------------------------------------
   // DESKTOP USERS TABLE CARD
   // -------------------------------------------------------------
   Widget _buildUsersTableCard(BuildContext context) {
@@ -402,6 +640,7 @@ class UserScreen extends GetView<UserController> {
               ],
             ),
           ),
+          _buildQuickStatusFilterChips(context, isDark),
           const Divider(height: 1),
 
           // Table Content
@@ -1005,6 +1244,8 @@ class UserScreen extends GetView<UserController> {
             ],
           ),
         ),
+        const SizedBox(height: 10),
+        _buildQuickStatusFilterChips(context, isDark, isMobile: true),
       ],
     );
   }
@@ -1305,6 +1546,142 @@ class UserScreen extends GetView<UserController> {
 }
 
 // -------------------------------------------------------------
+// HOVERABLE USER METRIC TILE (CARD)
+// -------------------------------------------------------------
+class _HoverableUserMetricTile extends StatefulWidget {
+  final _UserMetricData data;
+  final bool isDark;
+  final bool isCompact;
+  final VoidCallback onTap;
+
+  const _HoverableUserMetricTile({
+    required this.data,
+    required this.isDark,
+    required this.isCompact,
+    required this.onTap,
+  });
+
+  @override
+  State<_HoverableUserMetricTile> createState() => _HoverableUserMetricTileState();
+}
+
+class _HoverableUserMetricTileState extends State<_HoverableUserMetricTile> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.data;
+    final isDark = widget.isDark;
+    final isCompact = widget.isCompact;
+    final bool isHighlighted = data.isActive || _isHovered;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          transform: Matrix4.translationValues(0, _isHovered ? -4 : 0, 0),
+          padding: EdgeInsets.symmetric(
+            horizontal: isCompact ? 10 : 16,
+            vertical: isCompact ? 10 : 14,
+          ),
+          decoration: BoxDecoration(
+            color: isDark
+                ? (_isHovered ? const Color(0xFF22351B) : AppColors.cardDark)
+                : (_isHovered ? Colors.white : AppColors.cardLight),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: data.isActive
+                  ? data.color
+                  : (_isHovered
+                      ? data.color.withValues(alpha: 0.65)
+                      : (isDark ? AppColors.borderDark : AppColors.borderLight)),
+              width: data.isActive ? 2.0 : (_isHovered ? 1.5 : 1.0),
+            ),
+            boxShadow: [
+              if (_isHovered) ...[
+                BoxShadow(
+                  color: data.color.withValues(alpha: isDark ? 0.30 : 0.16),
+                  blurRadius: 16,
+                  spreadRadius: 1,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.05),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ] else if (data.isActive) ...[
+                BoxShadow(
+                  color: data.color.withValues(alpha: isDark ? 0.20 : 0.12),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ] else ...[
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ],
+          ),
+          child: Row(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: EdgeInsets.all(isCompact ? 7 : 10),
+                decoration: BoxDecoration(
+                  color: data.color.withValues(
+                    alpha: _isHovered ? (isDark ? 0.30 : 0.20) : (isDark ? 0.20 : 0.12),
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(data.icon, color: data.color, size: isCompact ? 18 : 22),
+              ),
+              SizedBox(width: isCompact ? 8 : 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      data.value,
+                      style: TextStyle(
+                        fontSize: isCompact ? 16 : 20,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      data.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: isCompact ? 10.5 : 12,
+                        fontWeight: FontWeight.w600,
+                        color: isHighlighted
+                            ? (isDark ? Colors.white : AppColors.textPrimaryLight)
+                            : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// -------------------------------------------------------------
 // HOVERABLE USER TABLE ROW (DESKTOP)
 // -------------------------------------------------------------
 class _HoverableUserTableRow extends StatefulWidget {
@@ -1598,4 +1975,40 @@ class _HoverableListCardState extends State<_HoverableListCard> {
       ),
     );
   }
+}
+
+class _UserMetricData {
+  final String title;
+  final String value;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final String filterKey;
+  final bool isActive;
+
+  const _UserMetricData({
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.filterKey,
+    required this.isActive,
+  });
+}
+
+class _UserChipData {
+  final String key;
+  final String label;
+  final IconData icon;
+  final int count;
+  final Color color;
+
+  const _UserChipData({
+    required this.key,
+    required this.label,
+    required this.icon,
+    required this.count,
+    required this.color,
+  });
 }

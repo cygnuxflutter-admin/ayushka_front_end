@@ -93,4 +93,16 @@ class ShedModel {
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
+
+  /// Formatted shed display identifier. Returns Shed Number/Code ID, fallback to system ID, then shed name.
+  /// Strictly ensures only the ID is shown in views instead of shed name.
+  String get display {
+    final cleanNumber = shedNumber.trim();
+    if (cleanNumber.isNotEmpty) return cleanNumber;
+
+    final cleanId = id.trim();
+    if (cleanId.isNotEmpty) return cleanId;
+
+    return shedName.trim();
+  }
 }

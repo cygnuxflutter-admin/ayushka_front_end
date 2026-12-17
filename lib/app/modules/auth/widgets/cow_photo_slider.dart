@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../core/values/app_colors.dart';
 
 class CowSlideItem {
@@ -16,7 +17,7 @@ class CowSlideItem {
   });
 }
 
-/// Automatic photo slider showcasing authentic Indian Cattle breeds (Gir, Sahiwal, Grazing herd).
+/// Automatic photo slider showcasing authentic Indian Gir Cattle breed.
 class CowPhotoSlider extends StatefulWidget {
   final double height;
 
@@ -33,28 +34,28 @@ class _CowPhotoSliderState extends State<CowPhotoSlider> {
 
   final List<CowSlideItem> _slides = const [
     CowSlideItem(
-      imagePath: 'assets/images/gir_cattle_herd.jpg',
+      imagePath: 'assets/images/gir_pasture_group.jpg',
       title: 'Indigenous Gir Cattle Herd',
-      subtitle: 'Pure A2 Vedic Milk • Open Saurashtra Gujarat Pasture',
+      subtitle: 'Pure A2 Vedic Milk • Open Saurashtra Organic Pasture',
       tag: 'GIR HERD',
     ),
     CowSlideItem(
-      imagePath: 'assets/images/vedic_gaushala_herd.jpg',
-      title: 'Vedic Gaushala Dairy Farm',
-      subtitle: 'Ethical herd shelter with fresh organic green fodder feeding',
+      imagePath: 'assets/images/gir_gaushala_group.jpg',
+      title: 'Traditional Gir Dairy Shelter',
+      subtitle: 'Healthy Gir cows feeding on organic green fodder',
       tag: 'VEDIC GAUSHALA',
     ),
     CowSlideItem(
-      imagePath: 'assets/images/sahiwal_gir_herd.jpg',
-      title: 'Sahiwal & Gir Pasture Cattle Herd',
-      subtitle: 'Free-range grazing supporting vitality and premium butterfat',
-      tag: 'PASTURE HERD',
+      imagePath: 'assets/images/gir_godhuli_sunset.jpg',
+      title: 'Vedic Godhuli Gir Herd',
+      subtitle: 'Majestic Gir cows walking peacefully during golden sunset',
+      tag: 'GODHULI EVENING',
     ),
     CowSlideItem(
-      imagePath: 'assets/images/gir_pasture_herd.jpg',
-      title: 'Vedic Godhuli Evening Herd',
-      subtitle: 'Natural herd habitat with healthy mother cows and calves',
-      tag: 'FREE RANGE',
+      imagePath: 'assets/images/gir_family_shade.jpg',
+      title: 'Gir Mother Cows & Calves',
+      subtitle: 'Natural habitat with healthy Gir mother cows and calves',
+      tag: 'NATURAL HABITAT',
     ),
   ];
 
@@ -144,7 +145,7 @@ class _CowPhotoSliderState extends State<CowPhotoSlider> {
                         return Container(
                           color: const Color(0xFF384C28),
                           child: const Center(
-                            child: Icon(Icons.pets_rounded, color: Colors.white, size: 48),
+                            child: Icon(PhosphorIconsRegular.cow, color: Colors.white, size: 48),
                           ),
                         );
                       },

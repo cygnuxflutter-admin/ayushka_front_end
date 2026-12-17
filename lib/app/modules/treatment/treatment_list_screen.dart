@@ -151,9 +151,19 @@ class TreatmentListScreen extends GetView<TreatmentController> {
   Widget _buildMobileScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: 'Back',
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Get.offAllNamed(AppRoutes.dashboard);
+            }
+          },
+        ),
         title: const Text('Treatments & Doses'),
         actions: [
-          const NotificationBellWidget(),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Refresh',
@@ -181,13 +191,11 @@ class TreatmentListScreen extends GetView<TreatmentController> {
             padding: const EdgeInsets.all(16.0),
             child: Column(
               children: [
-                _buildTopSummaryCards(context, isCompact: true),
-                const SizedBox(height: 14),
                 _buildTodayDueBanner(context),
-                const SizedBox(height: 14),
                 _buildSearchAndFiltersMobile(context),
                 const SizedBox(height: 14),
                 _buildTreatmentsCardsList(context),
+                const SizedBox(height: 80),
               ],
             ),
           ),
@@ -424,10 +432,13 @@ class TreatmentListScreen extends GetView<TreatmentController> {
     return Obx(() {
       final s = controller.summary.value;
 
+      final dueTitle = isCompact ? 'Due Today' : 'Due Doses Today';
+      final recoveredTitle = isCompact ? 'Recovered' : 'Recovered This Month';
+
       final activeTile = _HoverableMetricTile(
         title: 'Active Cases',
         value: '${s.activeCases}',
-        subtitle: 'Under treatment protocol',
+        subtitle: isCompact ? null : 'Under treatment protocol',
         icon: PhosphorIconsRegular.firstAid,
         color: const Color(0xFF3B82F6),
         isDark: isDark,
@@ -445,7 +456,7 @@ class TreatmentListScreen extends GetView<TreatmentController> {
       final criticalTile = _HoverableMetricTile(
         title: 'Critical Cases',
         value: '${s.criticalCases}',
-        subtitle: 'High attention required',
+        subtitle: isCompact ? null : 'High attention required',
         icon: PhosphorIconsRegular.warningOctagon,
         color: const Color(0xFFEF4444),
         isDark: isDark,
@@ -461,9 +472,9 @@ class TreatmentListScreen extends GetView<TreatmentController> {
       );
 
       final dueTile = _HoverableMetricTile(
-        title: 'Due Doses Today',
+        title: dueTitle,
         value: '${s.todayDueDoses}',
-        subtitle: 'Doses scheduled today',
+        subtitle: isCompact ? null : 'Doses scheduled today',
         icon: PhosphorIconsRegular.clockAfternoon,
         color: const Color(0xFFF59E0B),
         isDark: isDark,
@@ -473,9 +484,9 @@ class TreatmentListScreen extends GetView<TreatmentController> {
       );
 
       final recoveredTile = _HoverableMetricTile(
-        title: 'Recovered This Month',
+        title: recoveredTitle,
         value: '${s.recoveredThisMonth}',
-        subtitle: 'Discharged & cured',
+        subtitle: isCompact ? null : 'Discharged & cured',
         icon: PhosphorIconsRegular.checkCircle,
         color: const Color(0xFF10B981),
         isDark: isDark,
@@ -724,10 +735,12 @@ class TreatmentListScreen extends GetView<TreatmentController> {
           // Filter & Search bar header (exact Cattle Records layout & styling)
           Padding(
             padding: const EdgeInsets.all(20.0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isNarrow = constraints.maxWidth < 980;
+
+                final titleRow = Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(PhosphorIconsRegular.firstAidKit, color: AppColors.primary, size: 20),
                     const SizedBox(width: 10),
@@ -763,8 +776,9 @@ class TreatmentListScreen extends GetView<TreatmentController> {
                       return const SizedBox.shrink();
                     }),
                   ],
-                ),
-                Wrap(
+                );
+
+                final filterControls = Wrap(
                   spacing: 12,
                   runSpacing: 10,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -844,8 +858,28 @@ class TreatmentListScreen extends GetView<TreatmentController> {
                       );
                     }),
                   ],
-                ),
-              ],
+                );
+
+                if (isNarrow) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      titleRow,
+                      const SizedBox(height: 14),
+                      filterControls,
+                    ],
+                  );
+                }
+
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    titleRow,
+                    const SizedBox(width: 16),
+                    Flexible(child: filterControls),
+                  ],
+                );
+              },
             ),
           ),
           const Divider(height: 1),
@@ -966,16 +1000,16 @@ class TreatmentListScreen extends GetView<TreatmentController> {
   // ---------------------------------------------------------------------------
   // SEVERITY FILTER DROPDOWN (App-style DropdownSearch)
   // ---------------------------------------------------------------------------
-  Widget _buildSeverityFilterDropdown(BuildContext context, bool isDark, {bool isExpanded = false}) {
+  Widget _buildSeverityFilterDropdown(BuildContext context, bool isDark, {bool isExpanded = false, bool isMobile = false}) {
     return Obx(() {
       final selected = controller.severityFilter.value;
-      const severityMap = {
-        'ALL': 'All Severities',
-        'MILD': 'Mild Severity',
-        'MODERATE': 'Moderate Severity',
-        'CRITICAL': 'Critical Severity',
+      final severityMap = {
+        'ALL': isMobile ? 'All Severity' : 'All Severities',
+        'MILD': isMobile ? 'Mild' : 'Mild Severity',
+        'MODERATE': isMobile ? 'Moderate' : 'Moderate Severity',
+        'CRITICAL': isMobile ? 'Critical' : 'Critical Severity',
       };
-      final selectedLabel = severityMap[selected] ?? 'All Severities';
+      final selectedLabel = severityMap[selected] ?? (isMobile ? 'All Severity' : 'All Severities');
       final items = severityMap.values.toList();
 
       return SizedBox(
@@ -988,7 +1022,7 @@ class TreatmentListScreen extends GetView<TreatmentController> {
             if (selected != null) {
               final match = severityMap.entries.firstWhere(
                 (e) => e.value == selected,
-                orElse: () => const MapEntry('ALL', 'All Severities'),
+                orElse: () => MapEntry('ALL', isMobile ? 'All Severity' : 'All Severities'),
               );
               controller.setSeverityFilter(match.key);
             }
@@ -1053,11 +1087,11 @@ class TreatmentListScreen extends GetView<TreatmentController> {
           ),
           dropdownBuilder: (context, selectedItem) {
             return Text(
-              selectedItem ?? 'All Severities',
+              selectedItem ?? (isMobile ? 'All Severity' : 'All Severities'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w600,
                 color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
               ),
@@ -1074,20 +1108,22 @@ class TreatmentListScreen extends GetView<TreatmentController> {
           ),
           decoratorProps: DropDownDecoratorProps(
             baseStyle: TextStyle(
-              fontSize: 13,
+              fontSize: 12.5,
               fontWeight: FontWeight.w600,
               color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
             ),
             decoration: InputDecoration(
               isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8.5),
+              contentPadding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 10, vertical: 8.5),
               filled: true,
               fillColor: isDark ? AppColors.surfaceDark : Theme.of(context).cardColor,
-              prefixIcon: const Icon(
-                PhosphorIconsRegular.warningCircle,
-                size: 16,
-                color: AppColors.primary,
-              ),
+              prefixIcon: isMobile
+                  ? null
+                  : const Icon(
+                      PhosphorIconsRegular.warningCircle,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide(
@@ -1112,18 +1148,18 @@ class TreatmentListScreen extends GetView<TreatmentController> {
   // ---------------------------------------------------------------------------
   // STATUS FILTER DROPDOWN (App-style DropdownSearch)
   // ---------------------------------------------------------------------------
-  Widget _buildStatusFilterDropdown(BuildContext context, bool isDark, {bool isExpanded = false}) {
+  Widget _buildStatusFilterDropdown(BuildContext context, bool isDark, {bool isExpanded = false, bool isMobile = false}) {
     return Obx(() {
       final selected = controller.statusFilter.value;
-      const statusMap = {
-        'ALL': 'All Statuses',
-        'UNDER_TREATMENT': 'Under Treatment',
+      final statusMap = {
+        'ALL': isMobile ? 'All Status' : 'All Statuses',
+        'UNDER_TREATMENT': isMobile ? 'Under Treat.' : 'Under Treatment',
         'CRITICAL': 'Critical',
         'RECOVERED': 'Recovered',
         'CLOSED': 'Closed',
         'DECEASED': 'Deceased',
       };
-      final selectedLabel = statusMap[selected] ?? 'All Statuses';
+      final selectedLabel = statusMap[selected] ?? (isMobile ? 'All Status' : 'All Statuses');
       final items = statusMap.values.toList();
 
       return SizedBox(
@@ -1136,7 +1172,7 @@ class TreatmentListScreen extends GetView<TreatmentController> {
             if (selected != null) {
               final match = statusMap.entries.firstWhere(
                 (e) => e.value == selected,
-                orElse: () => const MapEntry('ALL', 'All Statuses'),
+                orElse: () => MapEntry('ALL', isMobile ? 'All Status' : 'All Statuses'),
               );
               controller.setStatusFilter(match.key);
             }
@@ -1203,11 +1239,11 @@ class TreatmentListScreen extends GetView<TreatmentController> {
           ),
           dropdownBuilder: (context, selectedItem) {
             return Text(
-              selectedItem ?? 'All Statuses',
+              selectedItem ?? (isMobile ? 'All Status' : 'All Statuses'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w600,
                 color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
               ),
@@ -1224,20 +1260,22 @@ class TreatmentListScreen extends GetView<TreatmentController> {
           ),
           decoratorProps: DropDownDecoratorProps(
             baseStyle: TextStyle(
-              fontSize: 13,
+              fontSize: 12.5,
               fontWeight: FontWeight.w600,
               color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
             ),
             decoration: InputDecoration(
               isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8.5),
+              contentPadding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 10, vertical: 8.5),
               filled: true,
               fillColor: isDark ? AppColors.surfaceDark : Theme.of(context).cardColor,
-              prefixIcon: const Icon(
-                PhosphorIconsRegular.firstAid,
-                size: 16,
-                color: AppColors.primary,
-              ),
+              prefixIcon: isMobile
+                  ? null
+                  : const Icon(
+                      PhosphorIconsRegular.firstAid,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide(
@@ -1265,77 +1303,42 @@ class TreatmentListScreen extends GetView<TreatmentController> {
   Widget _buildSearchAndFiltersMobile(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller.searchController,
-                onChanged: (val) => controller.searchQuery.value = val,
-                decoration: InputDecoration(
-                  hintText: 'Search Tag ID, disease...',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  suffixIcon: Obx(
-                    () => controller.searchQuery.value.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 16),
-                            onPressed: () {
-                              controller.searchController.clear();
-                              controller.searchQuery.value = '';
-                              controller.fetchTreatments();
-                            },
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+    // Mobile view: only show search input as requested
+    return TextField(
+      controller: controller.searchController,
+      onChanged: (val) => controller.searchQuery.value = val,
+      decoration: InputDecoration(
+        hintText: 'Search Tag ID, disease...',
+        prefixIcon: const Icon(Icons.search_rounded, size: 18),
+        suffixIcon: Obx(
+          () => controller.searchQuery.value.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.clear_rounded, size: 16),
+                  onPressed: () {
+                    controller.searchController.clear();
+                    controller.searchQuery.value = '';
+                    controller.fetchTreatments();
+                  },
+                )
+              : const SizedBox.shrink(),
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: _buildStatusFilterDropdown(context, isDark, isExpanded: true)),
-            const SizedBox(width: 10),
-            Expanded(child: _buildSeverityFilterDropdown(context, isDark, isExpanded: true)),
-          ],
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        filled: true,
+        fillColor: isDark ? AppColors.surfaceDark : Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(
+            color: isDark ? AppColors.borderDark : AppColors.borderLight,
+          ),
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Obx(() {
-              final isDue = controller.filterOnlyDueToday.value;
-              return FilterChip(
-                selected: isDue,
-                label: const Text('Due Today'),
-                avatar: Icon(
-                  PhosphorIconsRegular.clock,
-                  size: 14,
-                  color: isDue ? Colors.white : AppColors.warning,
-                ),
-                selectedColor: AppColors.warning,
-                checkmarkColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(
-                    color: isDue ? AppColors.warning : (isDark ? AppColors.borderDark : AppColors.borderLight),
-                  ),
-                ),
-                onSelected: (v) => controller.toggleDueTodayFilter(v),
-              );
-            }),
-          ],
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(
+            color: isDark ? AppColors.borderDark : AppColors.borderLight,
+          ),
         ),
-      ],
+      ),
     );
   }
 
@@ -1676,7 +1679,10 @@ class _HoverableTreatmentTableRowState extends State<_HoverableTreatmentTableRow
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${t.displayCowName} • Shed: ${t.cowShedName ?? "Unassigned"}',
+                                t.cowCalfName?.trim().isNotEmpty == true &&
+                                        t.cowCalfName!.trim().toLowerCase() != t.displayCowTag.trim().toLowerCase()
+                                    ? '${t.cowCalfName!.trim()} • Shed: ${t.cowShedName ?? "Unassigned"}'
+                                    : 'Shed: ${t.cowShedName ?? "Unassigned"}',
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   color: isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight,
@@ -2077,172 +2083,488 @@ class _HoverableTreatmentMobileCardState extends State<_HoverableTreatmentMobile
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Row 1: Cow Avatar + Cow Tag & Case # + Status & Severity Chips
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Cow Avatar Container
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    width: 44,
+                    height: 44,
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: _isHovered ? 0.20 : 0.10),
-                      borderRadius: BorderRadius.circular(6),
+                      color: AppColors.primary.withValues(alpha: isDark ? 0.22 : 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: isDark ? 0.35 : 0.18),
+                        width: 1.0,
+                      ),
                     ),
-                    child: Text(
-                      t.treatmentNumber.isNotEmpty
-                          ? t.treatmentNumber
-                          : (t.id.length > 8 ? t.id.substring(0, 8) : t.id),
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.primary),
+                    child: const Icon(PhosphorIconsRegular.cow, size: 24, color: AppColors.primary),
+                  ),
+                  const SizedBox(width: 12),
+
+                  // Cow Info & Case #
+                  Expanded(
+                    child: Builder(
+                      builder: (context) {
+                        final hasRealTag = t.cowTagId != null && t.cowTagId!.trim().isNotEmpty;
+                        final hasCalfName = t.cowCalfName != null && t.cowCalfName!.trim().isNotEmpty;
+
+                        String tagTitle;
+                        String? calfNameSubtitle;
+
+                        if (hasRealTag && hasCalfName) {
+                          final cleanTag = t.cowTagId!.trim();
+                          tagTitle = cleanTag.toLowerCase().startsWith('cow') || cleanTag.startsWith('#')
+                              ? cleanTag
+                              : 'Cow $cleanTag';
+                          if (t.cowCalfName!.trim().toLowerCase() != cleanTag.toLowerCase()) {
+                            calfNameSubtitle = '(${t.cowCalfName!.trim()})';
+                          }
+                        } else if (hasRealTag) {
+                          final cleanTag = t.cowTagId!.trim();
+                          tagTitle = cleanTag.toLowerCase().startsWith('cow') || cleanTag.startsWith('#')
+                              ? cleanTag
+                              : 'Cow $cleanTag';
+                        } else if (hasCalfName) {
+                          tagTitle = 'Cow ${t.cowCalfName!.trim()}';
+                        } else {
+                          tagTitle = 'Cow ${t.displayCowTag}';
+                        }
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: tagTitle,
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: -0.2,
+                                      color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                                    ),
+                                  ),
+                                  if (calfNameSubtitle != null) ...[
+                                    TextSpan(
+                                      text: ' $calfNameSubtitle',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 3),
+                            // Treatment Case #
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Text(
+                                t.treatmentNumber.isNotEmpty
+                                    ? t.treatmentNumber
+                                    : (t.id.length > 8 ? t.id.substring(0, 8) : t.id),
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  fontFamily: 'monospace',
+                                  color: isDark ? AppColors.textMutedDark : const Color(0xFF475569),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: t.status.bgColor,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      t.status.label,
-                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: t.status.color),
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: t.severity.bgColor,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      t.severity.label,
-                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: t.severity.color),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
 
-              // Cow Info & Disease
-              Row(
-                children: [
-                  const Icon(PhosphorIconsRegular.cow, size: 20, color: AppColors.primary),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Cow ${t.displayCowTag}',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '(${t.displayCowName})',
-                    style: const TextStyle(fontSize: 13, color: Colors.grey),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Disease: ${t.diseaseName}',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              if (t.symptoms.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  'Symptoms: ${t.symptoms.join(', ')}',
-                  style: const TextStyle(fontSize: 11.5, color: Colors.grey),
-                ),
-              ],
-              const SizedBox(height: 10),
-
-              // Doses Progress
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Doses: ${t.completedDoses} of ${t.totalDoses} done',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                    '${t.progressPercent}%',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? AppColors.textSecondaryDark : Colors.grey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: t.progressRatio,
-                  minHeight: 6,
-                  backgroundColor: isDark ? AppColors.borderDark : const Color(0xFFE5E7EB),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    t.isRecovered
-                        ? AppColors.success
-                        : (t.progressRatio >= 1.0 ? AppColors.success : AppColors.primary),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Next Dose Alert
-              if (t.hasDosesPending && t.nextDoseDate != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isDue ? AppColors.warningBg : (isDark ? AppColors.surfaceDark : Colors.grey.shade100),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
+                  // Badges: Status & Severity
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Icon(PhosphorIconsRegular.clock, size: 14, color: isDue ? AppColors.warning : Colors.grey),
-                      const SizedBox(width: 6),
-                      Text(
-                        isDue
-                            ? 'Dose ${t.nextDoseNumber ?? (t.completedDoses + 1)} Due Today!'
-                            : 'Next: Dose ${t.nextDoseNumber ?? (t.completedDoses + 1)} on ${DateFormat('dd MMM').format(t.nextDoseDate!)}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: isDue ? FontWeight.bold : FontWeight.w500,
-                          color: isDue ? AppColors.warning : (isDark ? AppColors.textPrimaryDark : Colors.black87),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: t.status.bgColor,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          t.status.label,
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: t.status.color),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: t.severity.bgColor,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          t.severity.label,
+                          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: t.severity.color),
                         ),
                       ),
                     ],
                   ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Disease & Shed info bar
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.surfaceDark : const Color(0xFFF4F7F2),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isDark ? AppColors.borderDark : const Color(0xFFE2E8DC),
+                    width: 0.8,
+                  ),
                 ),
-              const Divider(height: 20),
+                child: Row(
+                  children: [
+                    const Icon(PhosphorIconsRegular.firstAid, size: 16, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: RichText(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        text: TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'Disease: ',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight,
+                              ),
+                            ),
+                            TextSpan(
+                              text: t.diseaseName,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (t.cowShedName != null && t.cowShedName!.isNotEmpty) ...[
+                      Container(width: 1, height: 14, color: isDark ? AppColors.borderDark : AppColors.borderLight),
+                      const SizedBox(width: 8),
+                      Icon(PhosphorIconsRegular.warehouse, size: 13, color: isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight),
+                      const SizedBox(width: 4),
+                      Text(
+                        t.cowShedName!,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+              // Symptoms tags
+              if (t.symptoms.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 5,
+                  runSpacing: 4,
+                  children: [
+                    ...t.symptoms.take(3).map(
+                      (s) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(
+                            color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Text(
+                          s.trim(),
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w500,
+                            color: isDark ? AppColors.textSecondaryDark : const Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (t.symptoms.length > 3)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white.withValues(alpha: 0.05) : const Color(0xFFE2E8F0),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Text(
+                          '+${t.symptoms.length - 3} more',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppColors.textSecondaryDark : const Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+
+              // Doses & Protocol Progress Card
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
+                    width: 0.8,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              PhosphorIconsRegular.syringe,
+                              size: 14,
+                              color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Doses Administered',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          '${t.completedDoses} of ${t.totalDoses} (${t.progressPercent}%)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: t.isRecovered
+                                ? AppColors.success
+                                : (isDark ? AppColors.textPrimaryDark : AppColors.primary),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: t.progressRatio,
+                        minHeight: 6,
+                        backgroundColor: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          t.isRecovered
+                              ? AppColors.success
+                              : (t.progressRatio >= 1.0 ? AppColors.success : AppColors.primary),
+                        ),
+                      ),
+                    ),
+                    if (t.hasDosesPending && t.nextDoseDate != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: isDue
+                              ? (isDark ? const Color(0xFF451A03) : const Color(0xFFFEF3C7))
+                              : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: isDue
+                                ? const Color(0xFFFCD34D)
+                                : (isDark ? AppColors.borderDark : const Color(0xFFE2E8F0)),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              PhosphorIconsRegular.clock,
+                              size: 13,
+                              color: isDue ? const Color(0xFFD97706) : Colors.grey,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                isDue
+                                    ? 'Dose ${t.nextDoseNumber ?? (t.completedDoses + 1)} Due Today!'
+                                    : 'Next: Dose ${t.nextDoseNumber ?? (t.completedDoses + 1)} on ${DateFormat('dd MMM').format(t.nextDoseDate!)}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: isDue ? FontWeight.bold : FontWeight.w500,
+                                  color: isDue
+                                      ? const Color(0xFFB45309)
+                                      : (isDark ? AppColors.textPrimaryDark : const Color(0xFF334155)),
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else if (t.isRecovered || t.progressRatio >= 1.0) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(PhosphorIconsRegular.checkCircle, size: 13, color: AppColors.success),
+                          const SizedBox(width: 5),
+                          Text(
+                            'All protocol doses completed',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? AppColors.success : const Color(0xFF15803D),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
 
               // Action Buttons Row
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  TextButton.icon(
-                    icon: const Icon(PhosphorIconsRegular.eye, size: 16),
-                    label: const Text('Details'),
-                    onPressed: widget.onView,
-                  ),
-                  const SizedBox(width: 8),
-                  if (t.hasDosesPending)
-                    ElevatedButton.icon(
-                      icon: const Icon(PhosphorIconsRegular.syringe, size: 16),
-                      label: Text('Dose ${t.nextDoseNumber ?? (t.completedDoses + 1)}'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isDue ? const Color(0xFFF59E0B) : AppColors.primary,
-                        foregroundColor: Colors.white,
+                  // View Details Button
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: widget.onView,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7.5),
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
+                          width: 0.8,
+                        ),
                       ),
-                      onPressed: widget.onAdministerDose,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            PhosphorIconsRegular.eye,
+                            size: 14,
+                            color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Details',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(PhosphorIconsRegular.arrowsClockwise, size: 16),
-                    tooltip: 'Change Status',
-                    onPressed: widget.onChangeStatus,
                   ),
-                  if (widget.canDelete)
-                    IconButton(
-                      icon: const Icon(PhosphorIconsRegular.trash, size: 16, color: AppColors.error),
-                      tooltip: 'Delete',
-                      onPressed: widget.onDelete,
-                    ),
+
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (t.hasDosesPending) ...[
+                        ElevatedButton.icon(
+                          icon: const Icon(PhosphorIconsRegular.syringe, size: 14),
+                          label: Text(
+                            'Dose ${t.nextDoseNumber ?? (t.completedDoses + 1)}',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isDue ? const Color(0xFFF59E0B) : AppColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            visualDensity: VisualDensity.compact,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          onPressed: widget.onAdministerDose,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      PopupMenuButton<String>(
+                        tooltip: 'Actions',
+                        icon: Icon(
+                          PhosphorIconsRegular.dotsThreeVertical,
+                          size: 18,
+                          color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight),
+                        ),
+                        color: isDark ? AppColors.cardDark : AppColors.cardLight,
+                        onSelected: (val) {
+                          if (val == 'status') widget.onChangeStatus();
+                          if (val == 'delete') widget.onDelete();
+                        },
+                        itemBuilder: (ctx) => [
+                          PopupMenuItem(
+                            value: 'status',
+                            child: Row(
+                              children: [
+                                const Icon(PhosphorIconsRegular.arrowsClockwise, size: 16, color: AppColors.primary),
+                                const SizedBox(width: 8),
+                                const Text('Change Status', style: TextStyle(fontSize: 13)),
+                              ],
+                            ),
+                          ),
+                          if (widget.canDelete)
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Row(
+                                children: [
+                                  const Icon(PhosphorIconsRegular.trash, size: 16, color: AppColors.error),
+                                  const SizedBox(width: 8),
+                                  const Text('Delete Case', style: TextStyle(fontSize: 13, color: AppColors.error)),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ],
@@ -2372,8 +2694,8 @@ class _HoverableMetricTileState extends State<_HoverableMetricTile> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: widget.isCompact ? 11 : 12,
-                        color: AppColors.textSecondaryLight,
-                        fontWeight: FontWeight.w500,
+                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -2382,12 +2704,12 @@ class _HoverableMetricTileState extends State<_HoverableMetricTile> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: widget.isCompact ? 15 : 20,
+                        fontSize: widget.isCompact ? 17 : 20,
                         fontWeight: FontWeight.bold,
                         color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
                       ),
                     ),
-                    if (widget.subtitle != null) ...[
+                    if (!widget.isCompact && widget.subtitle != null) ...[
                       const SizedBox(height: 2),
                       Text(
                         widget.subtitle!,

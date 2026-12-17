@@ -136,24 +136,31 @@ class _CustomBrandedSpinnerState extends State<CustomBrandedSpinner>
           // Message & Animated Dots
           if (widget.message != null) ...[
             const SizedBox(height: 16),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  widget.message!,
-                  style: TextStyle(
-                    fontSize: widget.size.fontSize,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
-                    letterSpacing: 0.2,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      widget.message!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: widget.size.fontSize,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                _AnimatedLoadingDots(
-                  color: primary,
-                  size: widget.size.fontSize * 0.35,
-                ),
-              ],
+                  const SizedBox(width: 4),
+                  _AnimatedLoadingDots(
+                    color: primary,
+                    size: widget.size.fontSize * 0.35,
+                  ),
+                ],
+              ),
             ),
           ],
 

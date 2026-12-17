@@ -15,6 +15,9 @@ import '../../../data/models/cow_model.dart';
 import '../../../data/models/worker_model.dart';
 import '../../../data/services/api_service.dart';
 import '../../../data/services/gaushala_session_service.dart';
+import '../../../core/utils/responsive_layout.dart';
+import '../../../core/widgets/adaptive_dialog_frame.dart';
+import '../../treatment/dialogs/add_treatment_dialog.dart';
 import '../mating_controller.dart';
 
 /// Modal dialog to record Natural Service or Artificial Insemination (AI) Mating.
@@ -33,7 +36,7 @@ class AddMatingDialog extends StatefulWidget {
     CowModel? preselectedCow,
     CowHeatModel? preselectedHeat,
   }) {
-    return showDialog<bool>(
+    return showAppAdaptiveDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AddMatingDialog(
@@ -112,7 +115,10 @@ class _AddMatingDialogState extends State<AddMatingDialog> {
 
   Future<void> _loadOptions() async {
     final gId = _gaushalaService.selectedGaushalaId;
-    if (gId.isEmpty) return;
+    if (gId.isEmpty) {
+      if (mounted) setState(() => _isLoadingDropdowns = false);
+      return;
+    }
 
     try {
       setState(() => _isLoadingDropdowns = true);
@@ -168,6 +174,122 @@ class _AddMatingDialogState extends State<AddMatingDialog> {
     }
   }
 
+  void _autoAdmitCowToTreatment() {
+    if (_selectedCow == null) return;
+    final cowToAdmit = _selectedCow!;
+    final doctorName = _inseminatorController.text.trim().isNotEmpty
+        ? _inseminatorController.text.trim()
+        : _selectedInseminatorWorker?.name;
+    final previousAttempts = _matingController.getMatingAttemptsForCow(cowToAdmit.id);
+
+    Navigator.of(context).pop(false);
+
+    AddTreatmentDialog.show(
+      context,
+      preselectedCow: cowToAdmit,
+      initialDisease: 'Repeat Breeder / Bovine Infertility',
+      initialSymptoms: const [
+        'Failed conception after 3 consecutive matings',
+        'Irregular estrus cycle',
+      ],
+      initialDoctorName: doctorName,
+      initialDiagnosisNotes: 'Cow ${cowToAdmit.tagId} has undergone $previousAttempts unsuccessful mating attempts. Auto-admitted from Breeding module for reproductive examination and infertility treatment protocol.',
+    );
+  }
+
+  Future<bool> _showRepeatBreederConfirmationDialog(int previousAttempts, int currentAttempt) async {
+    final res = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(PhosphorIconsRegular.warningOctagon, color: Colors.red, size: 24),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Repeat Breeder Policy Alert',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Cow ${_selectedCow?.tagId} has already completed $previousAttempts unsuccessful mating attempts.',
+                style: const TextStyle(fontSize: 14),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.red.shade300),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(PhosphorIconsRegular.stethoscope, color: Colors.red, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Standard Protocol: Cattle failing 3 or more services must be clinically examined and admitted for infertility treatment before further breeding.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? Colors.red.shade200 : Colors.red.shade900,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.of(ctx).pop(false);
+                _autoAdmitCowToTreatment();
+              },
+              icon: const Icon(PhosphorIconsRegular.firstAid, size: 16),
+              label: const Text('Auto-Admit to Treatment'),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text('Override & Log Attempt #$currentAttempt'),
+            ),
+          ],
+        );
+      },
+    );
+    return res ?? false;
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedCow == null) {
@@ -203,7 +325,33 @@ class _AddMatingDialogState extends State<AddMatingDialog> {
       return;
     }
 
-    // 3. Natural Service requires Bull
+    // 3. Estrus Interval Validation: minimum 18 days post previous mating
+    final lastMating = _matingController.getLastMatingForCow(_selectedCow!.id);
+    if (lastMating != null && lastMating.matingDate != null) {
+      final lastMatingDay = DateTime(
+        lastMating.matingDate!.year,
+        lastMating.matingDate!.month,
+        lastMating.matingDate!.day,
+      );
+      final daysSinceLast = matingDay.difference(lastMatingDay).inDays;
+      if (daysSinceLast >= 0 && daysSinceLast < CowMatingModel.minEstrusIntervalDays) {
+        CustomSnackbar.showError(
+          title: 'Invalid Mating Interval ($daysSinceLast Days)',
+          message: 'Cow ${_selectedCow!.tagId} was previously mated on ${lastMating.formattedMatingDate} ($daysSinceLast days ago). Bovine estrus cycle interval is 18–24 days (minimum ${CowMatingModel.minEstrusIntervalDays} days required). A cow cannot be in heat or mated again within 18 days of previous service.',
+        );
+        return;
+      }
+    }
+
+    // 4. Repeat Breeder Protocol Check (Doctor 3-time set auto-admit requirement)
+    final previousAttempts = _matingController.getMatingAttemptsForCow(_selectedCow!.id);
+    final currentAttempt = previousAttempts + 1;
+    if (previousAttempts >= 3) {
+      final proceed = await _showRepeatBreederConfirmationDialog(previousAttempts, currentAttempt);
+      if (!proceed) return;
+    }
+
+    // 5. Natural Service requires Bull
     if (_selectedType == MatingType.natural) {
       if (_selectedBull == null && _bullNameController.text.trim().isEmpty) {
         CustomSnackbar.showError(
@@ -214,7 +362,7 @@ class _AddMatingDialogState extends State<AddMatingDialog> {
       }
     }
 
-    // 4. Artificial Insemination requires Semen Straw Code
+    // 6. Artificial Insemination requires Semen Straw Code
     if (_selectedType == MatingType.artificial) {
       if (_strawCodeController.text.trim().isEmpty) {
         CustomSnackbar.showError(
@@ -233,6 +381,10 @@ class _AddMatingDialogState extends State<AddMatingDialog> {
       'matingDate': DateFormat('yyyy-MM-dd').format(_matingDate),
       'matingTime': _matingTime,
       'matingType': _selectedType.code,
+      'attemptCount': currentAttempt,
+      'isRepeatBreederAlert': currentAttempt >= 3,
+      'expectedPDDate': DateFormat('yyyy-MM-dd').format(_matingDate.add(const Duration(days: CowMatingModel.optimalPDCheckDays))),
+      'expectedCalvingDate': DateFormat('yyyy-MM-dd').format(_matingDate.add(const Duration(days: CowMatingModel.fixedStandardGestationDays))),
       if (_selectedType == MatingType.natural) ...{
         if (_selectedBull != null) 'bullId': _selectedBull!.id,
         if (_bullNameController.text.trim().isNotEmpty)
@@ -267,90 +419,319 @@ class _AddMatingDialogState extends State<AddMatingDialog> {
     }
   }
 
+  Widget _buildBreedingTimelineCard(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final previousAttempts = _selectedCow != null ? _matingController.getMatingAttemptsForCow(_selectedCow!.id) : 0;
+    final currentAttempt = previousAttempts + 1;
+    final lastMating = _selectedCow != null ? _matingController.getLastMatingForCow(_selectedCow!.id) : null;
+    final expectedPD = _matingDate.add(const Duration(days: CowMatingModel.optimalPDCheckDays));
+    final expectedCalving = _matingDate.add(const Duration(days: CowMatingModel.fixedStandardGestationDays));
+
+    int? daysSinceLast;
+    if (lastMating != null && lastMating.matingDate != null) {
+      daysSinceLast = _matingDate.difference(DateTime(
+        lastMating.matingDate!.year,
+        lastMating.matingDate!.month,
+        lastMating.matingDate!.day,
+      )).inDays;
+    }
+
+    final isTooFrequent = daysSinceLast != null && daysSinceLast >= 0 && daysSinceLast < CowMatingModel.minEstrusIntervalDays;
+    final isRepeatBreeder = previousAttempts >= 3;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isRepeatBreeder
+            ? Colors.red.withValues(alpha: 0.08)
+            : (isTooFrequent
+                ? Colors.amber.withValues(alpha: 0.08)
+                : AppColors.primary.withValues(alpha: 0.06)),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isRepeatBreeder
+              ? Colors.red.shade300
+              : (isTooFrequent ? Colors.amber.shade400 : AppColors.primary.withValues(alpha: 0.3)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isRepeatBreeder
+                    ? PhosphorIconsRegular.warningOctagon
+                    : PhosphorIconsRegular.calendarCheck,
+                size: 20,
+                color: isRepeatBreeder ? Colors.red.shade700 : AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Breeding Schedule & Biology Validation',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: isRepeatBreeder
+                        ? Colors.red.shade700
+                        : (isDark ? Colors.white : AppColors.primary),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isRepeatBreeder
+                      ? Colors.red.shade600
+                      : (currentAttempt == 3 ? Colors.amber.shade700 : AppColors.primary),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'Attempt #$currentAttempt',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Expected PD Check (~60d)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      DateFormat('dd MMM yyyy').format(expectedPD),
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                    Text(
+                      'Window: 28–90 days',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                height: 34,
+                width: 1,
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Fixed Calving (~282d)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      DateFormat('dd MMM yyyy').format(expectedCalving),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        color: Color(0xFF0D9488),
+                      ),
+                    ),
+                    Text(
+                      'Fixed 282d gestation (270-295d)',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (daysSinceLast != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: isTooFrequent
+                    ? Colors.amber.shade100.withValues(alpha: 0.5)
+                    : Colors.grey.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isTooFrequent ? PhosphorIconsRegular.warning : PhosphorIconsRegular.clockCounterClockwise,
+                    size: 14,
+                    color: isTooFrequent ? Colors.amber.shade900 : Colors.grey.shade700,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      isTooFrequent
+                          ? 'Warning: Last service was only $daysSinceLast days ago! Natural estrus interval is 18–24 days.'
+                          : 'Previous service: ${lastMating?.formattedMatingDate} ($daysSinceLast days elapsed).',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: isTooFrequent ? FontWeight.w600 : FontWeight.normal,
+                        color: isTooFrequent ? Colors.amber.shade900 : (isDark ? Colors.white70 : Colors.black87),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (isRepeatBreeder) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.red.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.red.shade300),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(PhosphorIconsRegular.hospital, size: 16, color: Colors.red.shade700),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Repeat Breeder: $previousAttempts previous attempts failed!',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red.shade800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Under veterinary protocol, after 3 attempts the cow must be admitted for reproductive medical treatment.',
+                    style: TextStyle(fontSize: 11, color: isDark ? Colors.white70 : Colors.black87),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 32,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red.shade700,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      onPressed: _autoAdmitCowToTreatment,
+                      icon: const Icon(PhosphorIconsRegular.firstAid, size: 14),
+                      label: const Text('Auto-Admit to Treatment Now'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 700, maxHeight: 820),
-        child: _isLoadingDropdowns
+    final headerWidget = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? AppColors.borderDark : AppColors.borderLight,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              PhosphorIconsRegular.heartStraight,
+              color: AppColors.primary,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Record Cow Insemination / Mating',
+                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Natural Service or Artificial Insemination (AI) with Pregnancy Diagnosis tracking.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded),
+            splashRadius: 20,
+          ),
+        ],
+      ),
+    );
+
+    return Form(
+      key: _formKey,
+      child: AdaptiveDialogFrame(
+        title: 'Record Cow Insemination',
+        header: headerWidget,
+        body: _isLoadingDropdowns
             ? SizedBox(
                 height: 320,
                 child: Center(
                   child: CustomBrandedSpinner(message: 'Loading cattle and breeding records...'),
                 ),
               )
-            : Form(
-                key: _formKey,
+            : SingleChildScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.all(isMobile ? 16 : 24),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              PhosphorIconsRegular.heartStraight,
-                              color: AppColors.primary,
-                              size: 24,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Record Cow Insemination / Mating',
-                                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Natural Service or Artificial Insemination (AI) with Pregnancy Diagnosis tracking.',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.close_rounded),
-                            splashRadius: 20,
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Body
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // 1. Cow Selection
-                            CustomDropdownSearch<CowModel>(
-                              label: 'Select Cow (Female Cattle)',
+                    // 1. Cow Selection
+                    CustomDropdownSearch<CowModel>(
+                      label: 'Select Cow (Female Cattle)',
                               isRequired: true,
                               prefixIcon: PhosphorIconsRegular.cow,
                               items: _femaleCows,
@@ -404,89 +785,173 @@ class _AddMatingDialogState extends State<AddMatingDialog> {
                             ],
 
                             // 3. Mating Date & Time
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Mating / Insemination Date *',
-                                        style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      InkWell(
-                                        onTap: _pickDate,
+                            if (isMobile) ...[
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Mating / Insemination Date *',
+                                    style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  InkWell(
+                                    onTap: _pickDate,
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(
+                                          color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                        ),
                                         borderRadius: BorderRadius.circular(10),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                          decoration: BoxDecoration(
-                                            border: Border.all(
-                                              color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                                            ),
-                                            borderRadius: BorderRadius.circular(10),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              const Icon(PhosphorIconsRegular.calendar, size: 18, color: AppColors.primary),
-                                              const SizedBox(width: 8),
-                                              Text(DateFormat('dd MMM yyyy').format(_matingDate)),
-                                            ],
-                                          ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(PhosphorIconsRegular.calendar, size: 18, color: AppColors.primary),
+                                          const SizedBox(width: 8),
+                                          Text(DateFormat('dd MMM yyyy').format(_matingDate)),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Time of Service',
+                                    style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      ChoiceChip(
+                                        label: const Text('Morning'),
+                                        selected: _matingTime == 'morning',
+                                        onSelected: (sel) {
+                                          if (sel) setState(() => _matingTime = 'morning');
+                                        },
+                                        selectedColor: AppColors.primary,
+                                        checkmarkColor: Colors.white,
+                                        labelStyle: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: _matingTime == 'morning' ? FontWeight.w600 : FontWeight.normal,
+                                          color: _matingTime == 'morning' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                        ),
+                                      ),
+                                      ChoiceChip(
+                                        label: const Text('Evening'),
+                                        selected: _matingTime == 'evening',
+                                        onSelected: (sel) {
+                                          if (sel) setState(() => _matingTime = 'evening');
+                                        },
+                                        selectedColor: AppColors.primary,
+                                        checkmarkColor: Colors.white,
+                                        labelStyle: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: _matingTime == 'evening' ? FontWeight.w600 : FontWeight.normal,
+                                          color: _matingTime == 'evening' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
                                         ),
                                       ),
                                     ],
                                   ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Time of Service',
-                                        style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Row(
-                                        children: [
-                                          ChoiceChip(
-                                            label: const Text('Morning'),
-                                            selected: _matingTime == 'morning',
-                                            onSelected: (sel) {
-                                              if (sel) setState(() => _matingTime = 'morning');
-                                            },
-                                            selectedColor: AppColors.primary,
-                                            checkmarkColor: Colors.white,
-                                            labelStyle: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: _matingTime == 'morning' ? FontWeight.w600 : FontWeight.normal,
-                                              color: _matingTime == 'morning' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                ],
+                              ),
+                            ] else ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Mating / Insemination Date *',
+                                          style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        InkWell(
+                                          onTap: _pickDate,
+                                          borderRadius: BorderRadius.circular(10),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                            decoration: BoxDecoration(
+                                              border: Border.all(
+                                                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                              ),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                const Icon(PhosphorIconsRegular.calendar, size: 18, color: AppColors.primary),
+                                                const SizedBox(width: 8),
+                                                Text(DateFormat('dd MMM yyyy').format(_matingDate)),
+                                              ],
                                             ),
                                           ),
-                                          const SizedBox(width: 8),
-                                          ChoiceChip(
-                                            label: const Text('Evening'),
-                                            selected: _matingTime == 'evening',
-                                            onSelected: (sel) {
-                                              if (sel) setState(() => _matingTime = 'evening');
-                                            },
-                                            selectedColor: AppColors.primary,
-                                            checkmarkColor: Colors.white,
-                                            labelStyle: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: _matingTime == 'evening' ? FontWeight.w600 : FontWeight.normal,
-                                              color: _matingTime == 'evening' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Time of Service',
+                                          style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          children: [
+                                            ChoiceChip(
+                                              label: const Text('Morning'),
+                                              selected: _matingTime == 'morning',
+                                              onSelected: (sel) {
+                                                if (sel) setState(() => _matingTime = 'morning');
+                                              },
+                                              selectedColor: AppColors.primary,
+                                              checkmarkColor: Colors.white,
+                                              labelStyle: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: _matingTime == 'morning' ? FontWeight.w600 : FontWeight.normal,
+                                                color: _matingTime == 'morning' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            ChoiceChip(
+                                              label: const Text('Evening'),
+                                              selected: _matingTime == 'evening',
+                                              onSelected: (sel) {
+                                                if (sel) setState(() => _matingTime = 'evening');
+                                              },
+                                              selectedColor: AppColors.primary,
+                                              checkmarkColor: Colors.white,
+                                              labelStyle: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: _matingTime == 'evening' ? FontWeight.w600 : FontWeight.normal,
+                                                color: _matingTime == 'evening' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                             const SizedBox(height: 18),
+
+                            // Breeding Schedule & Biology Validation Card
+                            if (_selectedCow != null) ...[
+                              _buildBreedingTimelineCard(context),
+                              const SizedBox(height: 18),
+                            ],
 
                             // 4. Mating Type Selector (Natural vs Artificial)
                             Text(
@@ -494,107 +959,203 @@ class _AddMatingDialogState extends State<AddMatingDialog> {
                               style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: InkWell(
-                                    onTap: () => setState(() => _selectedType = MatingType.artificial),
+                            if (isMobile) ...[
+                              InkWell(
+                                onTap: () => setState(() => _selectedType = MatingType.artificial),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: _selectedType == MatingType.artificial
+                                        ? AppColors.primary.withValues(alpha: 0.1)
+                                        : (isDark ? AppColors.cardDark : AppColors.cardLight),
                                     borderRadius: BorderRadius.circular(12),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(14),
-                                      decoration: BoxDecoration(
+                                    border: Border.all(
+                                      color: _selectedType == MatingType.artificial
+                                          ? AppColors.primary
+                                          : (isDark ? AppColors.borderDark : AppColors.borderLight),
+                                      width: _selectedType == MatingType.artificial ? 2 : 1,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        PhosphorIconsRegular.syringe,
                                         color: _selectedType == MatingType.artificial
-                                            ? AppColors.primary.withValues(alpha: 0.1)
-                                            : (isDark ? AppColors.cardDark : AppColors.cardLight),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: _selectedType == MatingType.artificial
-                                              ? AppColors.primary
-                                              : (isDark ? AppColors.borderDark : AppColors.borderLight),
-                                          width: _selectedType == MatingType.artificial ? 2 : 1,
+                                            ? AppColors.primary
+                                            : Colors.grey,
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      const Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Artificial Insemination (AI)',
+                                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                            ),
+                                            Text(
+                                              'Cryo straw & breed genetics',
+                                              style: TextStyle(fontSize: 11, color: Colors.grey),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            PhosphorIconsRegular.syringe,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              InkWell(
+                                onTap: () => setState(() => _selectedType = MatingType.natural),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: _selectedType == MatingType.natural
+                                        ? AppColors.primary.withValues(alpha: 0.1)
+                                        : (isDark ? AppColors.cardDark : AppColors.cardLight),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: _selectedType == MatingType.natural
+                                          ? AppColors.primary
+                                          : (isDark ? AppColors.borderDark : AppColors.borderLight),
+                                      width: _selectedType == MatingType.natural ? 2 : 1,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        PhosphorIconsRegular.cow,
+                                        color: _selectedType == MatingType.natural
+                                            ? AppColors.primary
+                                            : Colors.grey,
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      const Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Natural Service',
+                                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                            ),
+                                            Text(
+                                              'Sire bull in herd / pen',
+                                              style: TextStyle(fontSize: 11, color: Colors.grey),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ] else ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () => setState(() => _selectedType = MatingType.artificial),
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: _selectedType == MatingType.artificial
+                                              ? AppColors.primary.withValues(alpha: 0.1)
+                                              : (isDark ? AppColors.cardDark : AppColors.cardLight),
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(
                                             color: _selectedType == MatingType.artificial
                                                 ? AppColors.primary
-                                                : Colors.grey,
-                                            size: 22,
+                                                : (isDark ? AppColors.borderDark : AppColors.borderLight),
+                                            width: _selectedType == MatingType.artificial ? 2 : 1,
                                           ),
-                                          const SizedBox(width: 10),
-                                          const Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  'Artificial Insemination (AI)',
-                                                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                                                ),
-                                                Text(
-                                                  'Cryo straw & breed genetics',
-                                                  style: TextStyle(fontSize: 11, color: Colors.grey),
-                                                ),
-                                              ],
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              PhosphorIconsRegular.syringe,
+                                              color: _selectedType == MatingType.artificial
+                                                  ? AppColors.primary
+                                                  : Colors.grey,
+                                              size: 22,
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: InkWell(
-                                    onTap: () => setState(() => _selectedType = MatingType.natural),
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(14),
-                                      decoration: BoxDecoration(
-                                        color: _selectedType == MatingType.natural
-                                            ? AppColors.primary.withValues(alpha: 0.1)
-                                            : (isDark ? AppColors.cardDark : AppColors.cardLight),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: _selectedType == MatingType.natural
-                                              ? AppColors.primary
-                                              : (isDark ? AppColors.borderDark : AppColors.borderLight),
-                                          width: _selectedType == MatingType.natural ? 2 : 1,
+                                            const SizedBox(width: 10),
+                                            const Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'Artificial Insemination (AI)',
+                                                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                                  ),
+                                                  Text(
+                                                    'Cryo straw & breed genetics',
+                                                    style: TextStyle(fontSize: 11, color: Colors.grey),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            PhosphorIconsRegular.cow,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () => setState(() => _selectedType = MatingType.natural),
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: _selectedType == MatingType.natural
+                                              ? AppColors.primary.withValues(alpha: 0.1)
+                                              : (isDark ? AppColors.cardDark : AppColors.cardLight),
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(
                                             color: _selectedType == MatingType.natural
                                                 ? AppColors.primary
-                                                : Colors.grey,
-                                            size: 22,
+                                                : (isDark ? AppColors.borderDark : AppColors.borderLight),
+                                            width: _selectedType == MatingType.natural ? 2 : 1,
                                           ),
-                                          const SizedBox(width: 10),
-                                          const Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  'Natural Service',
-                                                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                                                ),
-                                                Text(
-                                                  'Sire bull in herd / pen',
-                                                  style: TextStyle(fontSize: 11, color: Colors.grey),
-                                                ),
-                                              ],
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              PhosphorIconsRegular.cow,
+                                              color: _selectedType == MatingType.natural
+                                                  ? AppColors.primary
+                                                  : Colors.grey,
+                                              size: 22,
                                             ),
-                                          ),
-                                        ],
+                                            const SizedBox(width: 10),
+                                            const Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'Natural Service',
+                                                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                                  ),
+                                                  Text(
+                                                    'Sire bull in herd / pen',
+                                                    style: TextStyle(fontSize: 11, color: Colors.grey),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
+                                ],
+                              ),
+                            ],
                             const SizedBox(height: 18),
 
                             // 5. Conditional fields based on Mating Type
@@ -675,30 +1236,49 @@ class _AddMatingDialogState extends State<AddMatingDialog> {
                             const SizedBox(height: 18),
 
                             // 6. Inseminator Personnel
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: CustomTextField(
-                                    controller: _inseminatorController,
-                                    label: 'Inseminator / Veterinarian Name',
-                                    hint: 'e.g. Dr. Sharma or A.I. Technician',
-                                    prefixIcon: const Icon(PhosphorIconsRegular.user, size: 18),
+                            if (isMobile) ...[
+                              CustomTextField(
+                                controller: _inseminatorController,
+                                label: 'Inseminator / Veterinarian Name',
+                                hint: 'e.g. Dr. Sharma or A.I. Technician',
+                                prefixIcon: const Icon(PhosphorIconsRegular.user, size: 18),
+                              ),
+                              const SizedBox(height: 14),
+                              CustomDropdownSearch<WorkerModel>(
+                                label: 'Assigned Worker (Optional)',
+                                items: _workers,
+                                selectedItem: _selectedInseminatorWorker,
+                                itemAsString: (w) => w.name,
+                                searchable: true,
+                                compareFn: (a, b) => a.id == b.id,
+                                onChanged: (val) => setState(() => _selectedInseminatorWorker = val),
+                              ),
+                            ] else ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: CustomTextField(
+                                      controller: _inseminatorController,
+                                      label: 'Inseminator / Veterinarian Name',
+                                      hint: 'e.g. Dr. Sharma or A.I. Technician',
+                                      prefixIcon: const Icon(PhosphorIconsRegular.user, size: 18),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: CustomDropdownSearch<WorkerModel>(
-                                    label: 'Assigned Worker (Optional)',
-                                    items: _workers,
-                                    selectedItem: _selectedInseminatorWorker,
-                                    itemAsString: (w) => w.name,
-                                    searchable: true,
-                                    compareFn: (a, b) => a.id == b.id,
-                                    onChanged: (val) => setState(() => _selectedInseminatorWorker = val),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: CustomDropdownSearch<WorkerModel>(
+                                      label: 'Assigned Worker (Optional)',
+                                      items: _workers,
+                                      selectedItem: _selectedInseminatorWorker,
+                                      itemAsString: (w) => w.name,
+                                      searchable: true,
+                                      compareFn: (a, b) => a.id == b.id,
+                                      onChanged: (val) => setState(() => _selectedInseminatorWorker = val),
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
+                                ],
+                              ),
+                            ],
                             const SizedBox(height: 18),
 
                             // 7. Remarks
@@ -736,37 +1316,60 @@ class _AddMatingDialogState extends State<AddMatingDialog> {
                                 ],
                               ),
                             ),
+                            if (isMobile) ...[
+                              const SizedBox(height: 24),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 48),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      child: const Text('Cancel'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: CustomButton(
+                                      text: 'Record Mating',
+                                      icon: PhosphorIconsRegular.check,
+                                      isLoading: _isSubmitting,
+                                      onPressed: _submit,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 24),
+                            ],
                           ],
                         ),
                       ),
+        footer: isMobile
+            ? null
+            : Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
                     ),
-
-                    // Actions Footer
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          top: BorderSide(
-                            color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          OutlinedButton(
-                            onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-                            child: const Text('Cancel'),
-                          ),
-                          const SizedBox(width: 12),
-                          CustomButton(
-                            text: 'Record Mating',
-                            icon: PhosphorIconsRegular.check,
-                            isLoading: _isSubmitting,
-                            onPressed: _submit,
-                          ),
-                        ],
-                      ),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 12),
+                    CustomButton(
+                      text: 'Record Mating',
+                      icon: PhosphorIconsRegular.check,
+                      isLoading: _isSubmitting,
+                      onPressed: _submit,
                     ),
                   ],
                 ),

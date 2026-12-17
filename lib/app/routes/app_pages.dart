@@ -7,6 +7,8 @@ import '../modules/breed/breed_screen.dart';
 import '../modules/cow/add_cow_binding.dart';
 import '../modules/cow/add_cow_screen.dart';
 import '../modules/cow/cow_binding.dart';
+import '../modules/cow/cow_details_binding.dart';
+import '../modules/cow/cow_details_screen.dart';
 import '../modules/cow/cow_screen.dart';
 import '../modules/dashboard/dashboard_binding.dart';
 import '../modules/dashboard/dashboard_screen.dart';
@@ -24,6 +26,9 @@ import '../modules/role/role_binding.dart';
 import '../modules/role/role_screen.dart';
 import '../modules/shed/shed_binding.dart';
 import '../modules/shed/shed_screen.dart';
+import '../modules/shed_cows/shed_cows_binding.dart';
+import '../modules/shed_cows/views/shed_cows_screen.dart';
+import '../modules/shed_cows/views/shed_cow_list_screen.dart';
 import '../modules/splash/splash_binding.dart';
 import '../modules/splash/splash_screen.dart';
 import '../modules/treatment/treatment_binding.dart';
@@ -42,6 +47,10 @@ import '../modules/worker/worker_binding.dart';
 import '../modules/worker/worker_screen.dart';
 import '../modules/milk/milk_binding.dart';
 import '../modules/milk/milk_main_view.dart';
+import '../modules/milk/milk_summary_binding.dart';
+import '../modules/milk/milk_summary_screen.dart';
+import '../modules/notification/notification_binding.dart';
+import '../modules/notification/notification_screen.dart';
 import '../modules/forbidden/forbidden_screen.dart';
 import '../../screens/user_permissions_screen.dart';
 import 'app_routes.dart';
@@ -123,6 +132,22 @@ class AppPages {
       transitionDuration: kIsWeb ? Duration.zero : const Duration(milliseconds: 250),
     ),
     GetPage(
+      name: AppRoutes.shedCows,
+      page: () => const ShedCowsScreen(),
+      binding: ShedCowsBinding(),
+      middlewares: [RoutePermissionRegistry.forRoute(AppRoutes.shedCows)],
+      transition: kIsWeb ? Transition.noTransition : Transition.cupertino,
+      transitionDuration: kIsWeb ? Duration.zero : const Duration(milliseconds: 250),
+    ),
+    GetPage(
+      name: AppRoutes.shedCowList,
+      page: () => const ShedCowListScreen(),
+      binding: ShedCowsBinding(),
+      middlewares: [RoutePermissionRegistry.forRoute(AppRoutes.shedCowList)],
+      transition: kIsWeb ? Transition.noTransition : Transition.cupertino,
+      transitionDuration: kIsWeb ? Duration.zero : const Duration(milliseconds: 250),
+    ),
+    GetPage(
       name: AppRoutes.breeds,
       page: () => const BreedScreen(),
       binding: BreedBinding(),
@@ -159,6 +184,14 @@ class AppPages {
       page: () => const CowScreen(),
       binding: CowBinding(),
       middlewares: [RoutePermissionRegistry.forRoute(AppRoutes.cows)],
+      transition: kIsWeb ? Transition.noTransition : Transition.cupertino,
+      transitionDuration: kIsWeb ? Duration.zero : const Duration(milliseconds: 250),
+    ),
+    GetPage(
+      name: AppRoutes.cowDetails,
+      page: () => const CowDetailsScreen(),
+      binding: CowDetailsBinding(),
+      middlewares: [RoutePermissionRegistry.forRoute(AppRoutes.cowDetails)],
       transition: kIsWeb ? Transition.noTransition : Transition.cupertino,
       transitionDuration: kIsWeb ? Duration.zero : const Duration(milliseconds: 250),
     ),
@@ -227,6 +260,14 @@ class AppPages {
       transitionDuration: kIsWeb ? Duration.zero : const Duration(milliseconds: 250),
     ),
     GetPage(
+      name: AppRoutes.milkSummary,
+      page: () => const MilkSummaryScreen(),
+      binding: MilkSummaryBinding(),
+      middlewares: [RoutePermissionRegistry.forRoute(AppRoutes.milkSummary)],
+      transition: kIsWeb ? Transition.noTransition : Transition.cupertino,
+      transitionDuration: kIsWeb ? Duration.zero : const Duration(milliseconds: 250),
+    ),
+    GetPage(
       name: AppRoutes.heats,
       page: () => const HeatScreen(),
       binding: HeatBinding(),
@@ -239,6 +280,13 @@ class AppPages {
       page: () => const MatingScreen(),
       binding: MatingBinding(),
       middlewares: [RoutePermissionRegistry.forRoute(AppRoutes.matings)],
+      transition: kIsWeb ? Transition.noTransition : Transition.cupertino,
+      transitionDuration: kIsWeb ? Duration.zero : const Duration(milliseconds: 250),
+    ),
+    GetPage(
+      name: AppRoutes.notifications,
+      page: () => const NotificationScreen(),
+      binding: NotificationBinding(),
       transition: kIsWeb ? Transition.noTransition : Transition.cupertino,
       transitionDuration: kIsWeb ? Duration.zero : const Duration(milliseconds: 250),
     ),

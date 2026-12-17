@@ -141,12 +141,12 @@ class TreatmentAlertItem {
 
     if (json['shedId'] is Map) {
       final sMap = json['shedId'] as Map;
-      shed = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['shedName'] ?? sMap['name'])?.toString();
+      shed = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['number'] ?? sMap['code'] ?? sMap['_id'] ?? sMap['id'] ?? sMap['shedName'] ?? sMap['name'])?.toString();
     } else if (json['cowId'] is Map && (json['cowId'] as Map)['shed_id'] is Map) {
       final sMap = (json['cowId'] as Map)['shed_id'] as Map;
-      shed = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['shedName'])?.toString();
+      shed = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['number'] ?? sMap['code'] ?? sMap['_id'] ?? sMap['id'] ?? sMap['shedName'])?.toString();
     }
-    shed ??= (json['shedNumber'] ?? json['shed_number'] ?? json['cowShedName'] ?? json['shedName'] ?? json['shed_name'])?.toString();
+    shed ??= (json['shedNumber'] ?? json['shed_number'] ?? json['number'] ?? json['code'] ?? json['shed_id'] ?? json['shedId'] ?? json['cowShedName'] ?? json['shedName'] ?? json['shed_name'])?.toString();
 
     return TreatmentAlertItem(
       treatmentId: (json['treatmentId'] ?? json['treatment_id'] ?? json['_id'] ?? json['id'] ?? '').toString(),

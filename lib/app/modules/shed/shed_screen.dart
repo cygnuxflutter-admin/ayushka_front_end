@@ -136,9 +136,19 @@ class ShedScreen extends GetView<ShedController> {
   Widget _buildMobileScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: 'Back',
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Get.offAllNamed(AppRoutes.dashboard);
+            }
+          },
+        ),
         title: const Text('Sheds Master'),
         actions: [
-          const NotificationBellWidget(),
           Obx(() {
             final isBusy = controller.isRefreshing.value || controller.isLoading.value;
             return IconButton(
@@ -927,6 +937,7 @@ class ShedScreen extends GetView<ShedController> {
 
               return _HoverableListCard(
                 child: ListTile(
+                  onTap: () => Get.toNamed(AppRoutes.shedCowList, arguments: shed),
                   leading: CircleAvatar(
                     backgroundColor: AppColors.primary.withValues(alpha: 0.15),
                     child: const Icon(PhosphorIconsRegular.warehouse, color: AppColors.primary, size: 20),
@@ -997,13 +1008,25 @@ class ShedScreen extends GetView<ShedController> {
                           icon: const Icon(Icons.more_vert_rounded, size: 20),
                           padding: EdgeInsets.zero,
                           onSelected: (val) {
-                            if (val == 'edit') {
+                            if (val == 'view_cows') {
+                              Get.toNamed(AppRoutes.shedCowList, arguments: shed);
+                            } else if (val == 'edit') {
                               controller.openEditShedDialog(context, shed);
                             } else if (val == 'delete') {
                               controller.confirmDeleteShed(context, shed);
                             }
                           },
                           itemBuilder: (ctx) => [
+                            const PopupMenuItem(
+                              value: 'view_cows',
+                              child: Row(
+                                children: [
+                                  Icon(PhosphorIconsRegular.cow, size: 18, color: AppColors.primary),
+                                  SizedBox(width: 8),
+                                  Text('View Cattle'),
+                                ],
+                              ),
+                            ),
                             if (controller.canEditShed)
                               const PopupMenuItem(
                                 value: 'edit',

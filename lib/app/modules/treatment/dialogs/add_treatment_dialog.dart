@@ -6,6 +6,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../../app/core/values/app_colors.dart';
 import '../../../../app/core/values/app_constants.dart';
+import '../../../../app/core/widgets/adaptive_dialog_frame.dart';
 import '../../../../app/core/widgets/custom_button.dart';
 import '../../../../app/core/widgets/custom_dropdown_search.dart';
 import '../../../../app/core/widgets/custom_loader.dart';
@@ -56,13 +57,43 @@ class _MedicineDraft {
 
 /// Comprehensive Multi-Step Dialog to Create a New Cow Treatment Case
 class AddTreatmentDialog extends StatefulWidget {
-  const AddTreatmentDialog({super.key});
+  final int initialStep;
+  final CowModel? preselectedCow;
+  final String? initialDisease;
+  final List<String>? initialSymptoms;
+  final String? initialDoctorName;
+  final String? initialDiagnosisNotes;
 
-  static Future<bool?> show(BuildContext context) {
-    return showDialog<bool>(
+  const AddTreatmentDialog({
+    super.key,
+    this.initialStep = 0,
+    this.preselectedCow,
+    this.initialDisease,
+    this.initialSymptoms,
+    this.initialDoctorName,
+    this.initialDiagnosisNotes,
+  });
+
+  static Future<bool?> show(
+    BuildContext context, {
+    int initialStep = 0,
+    CowModel? preselectedCow,
+    String? initialDisease,
+    List<String>? initialSymptoms,
+    String? initialDoctorName,
+    String? initialDiagnosisNotes,
+  }) {
+    return showAppAdaptiveDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => const AddTreatmentDialog(),
+      builder: (ctx) => AddTreatmentDialog(
+        initialStep: initialStep,
+        preselectedCow: preselectedCow,
+        initialDisease: initialDisease,
+        initialSymptoms: initialSymptoms,
+        initialDoctorName: initialDoctorName,
+        initialDiagnosisNotes: initialDiagnosisNotes,
+      ),
     );
   }
 
@@ -74,7 +105,7 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
   final ApiService _apiService = Get.find<ApiService>();
   final GaushalaSessionService _gaushalaService = Get.find<GaushalaSessionService>();
 
-  int _currentStep = 0; // 0: Cow & Case Info, 1: Multi-Dose Scheduling, 2: Prescribed Medicines
+  late int _currentStep; // 0: Cow & Case Info, 1: Multi-Dose Scheduling, 2: Prescribed Medicines
   bool _isLoadingDropdowns = true;
   bool _isSubmitting = false;
 
@@ -158,6 +189,20 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
   @override
   void initState() {
     super.initState();
+    _currentStep = widget.initialStep;
+    _selectedCow = widget.preselectedCow;
+    if (widget.initialDisease != null && widget.initialDisease!.isNotEmpty) {
+      _diseaseController.text = widget.initialDisease!;
+    }
+    if (widget.initialSymptoms != null && widget.initialSymptoms!.isNotEmpty) {
+      _selectedSymptoms.addAll(widget.initialSymptoms!);
+    }
+    if (widget.initialDoctorName != null && widget.initialDoctorName!.isNotEmpty) {
+      _doctorNameController.text = widget.initialDoctorName!;
+    }
+    if (widget.initialDiagnosisNotes != null && widget.initialDiagnosisNotes!.isNotEmpty) {
+      _diagnosisNotesController.text = widget.initialDiagnosisNotes!;
+    }
     _loadInitialDropdowns();
 
     // Default 1 initial medicine draft (From Inventory)
@@ -198,6 +243,9 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
 
       setState(() {
         _cows = cowRes.allCows.where((c) => !c.isDelete && !c.isDead).toList();
+        if (widget.preselectedCow != null) {
+          _selectedCow = _cows.firstWhereOrNull((c) => c.id == widget.preselectedCow!.id) ?? widget.preselectedCow;
+        }
         _stockItems = medRes.items;
         _isLoadingDropdowns = false;
       });
@@ -377,183 +425,189 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 650;
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 12 : 24,
-        vertical: isMobile ? 16 : 24,
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 840, maxHeight: 760),
-        child: Column(
-          children: [
-            // Dialog Header
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 16 : 24,
-                vertical: isMobile ? 14 : 18,
-              ),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                    width: 1,
-                  ),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(PhosphorIconsRegular.plusCircle, color: AppColors.primary, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Create Cattle Treatment Case',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          'Register medical case, configure multi-dose schedule & prescribe medicines',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(context).pop(false),
-                  ),
-                ],
+    final headerWidget = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Dialog Header
+        Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 16 : 24,
+            vertical: isMobile ? 14 : 18,
+          ),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                width: 1,
               ),
             ),
-
-            // Step Indicator Tabs
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 12 : 24,
-                vertical: 10,
-              ),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.cardDark : const Color(0xFFFBFDF9),
-                border: Border(
-                  bottom: BorderSide(
-                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                    width: 0.8,
-                  ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
                 ),
+                child: const Icon(PhosphorIconsRegular.plusCircle, color: AppColors.primary, size: 22),
               ),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildStepTab(
-                      index: 0,
-                      label: '1. Cow & Case Info',
-                      icon: PhosphorIconsRegular.cow,
+                    const Text(
+                      'Create Cattle Treatment Case',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.chevron_right_rounded, size: 16, color: Colors.grey),
-                    const SizedBox(width: 8),
-                    _buildStepTab(
-                      index: 1,
-                      label: '2. Multi-Dose Schedule',
-                      icon: PhosphorIconsRegular.calendarCheck,
-                    ),
-                    const SizedBox(width: 8),
-                    const Icon(Icons.chevron_right_rounded, size: 16, color: Colors.grey),
-                    const SizedBox(width: 8),
-                    _buildStepTab(
-                      index: 2,
-                      label: '3. Prescribed Medicines',
-                      icon: PhosphorIconsRegular.pill,
+                    Text(
+                      'Register medical case, configure multi-dose schedule & prescribe medicines',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-            ),
-
-            // Step Content
-            Expanded(
-              child: _isLoadingDropdowns
-                  ? const Center(child: CustomBrandedSpinner(message: 'Loading farm herd & stock items...'))
-                  : SingleChildScrollView(
-                      padding: EdgeInsets.all(isMobile ? 16.0 : 24.0),
-                      child: _buildCurrentStepContent(context),
-                    ),
-            ),
-
-            // Dialog Footer / Actions
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 14 : 24,
-                vertical: isMobile ? 12 : 16,
+              IconButton(
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => Navigator.of(context).pop(false),
               ),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                    width: 1,
-                  ),
+            ],
+          ),
+        ),
+
+        // Step Indicator Tabs
+        Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 12 : 24,
+            vertical: 10,
+          ),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.cardDark : const Color(0xFFFBFDF9),
+            border: Border(
+              bottom: BorderSide(
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                width: 0.8,
+              ),
+            ),
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildStepTab(
+                  index: 0,
+                  label: '1. Cow & Case Info',
+                  icon: PhosphorIconsRegular.cow,
                 ),
-              ),
-              child: Row(
+                const SizedBox(width: 8),
+                const Icon(Icons.chevron_right_rounded, size: 16, color: Colors.grey),
+                const SizedBox(width: 8),
+                _buildStepTab(
+                  index: 1,
+                  label: '2. Multi-Dose Schedule',
+                  icon: PhosphorIconsRegular.calendarCheck,
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.chevron_right_rounded, size: 16, color: Colors.grey),
+                const SizedBox(width: 8),
+                _buildStepTab(
+                  index: 2,
+                  label: '3. Prescribed Medicines',
+                  icon: PhosphorIconsRegular.pill,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return AdaptiveDialogFrame(
+      title: isMobile ? 'Create Treatment Case' : 'Create Cattle Treatment Case',
+      header: headerWidget,
+      maxWidth: 840,
+      maxHeight: 760,
+      body: _isLoadingDropdowns
+          ? const Center(child: CustomBrandedSpinner(message: 'Loading farm herd & stock items...'))
+          : SingleChildScrollView(
+              padding: EdgeInsets.all(isMobile ? 14.0 : 24.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (_currentStep > 0)
-                    OutlinedButton.icon(
-                      onPressed: () => setState(() => _currentStep--),
-                      icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                      label: const Text('Back'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      ),
-                    ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(false),
-                    child: const Text('Cancel'),
-                  ),
-                  const SizedBox(width: 8),
-                  if (_currentStep < 2)
-                    CustomButton(
-                      text: 'Next Step →',
-                      width: isMobile ? 110 : 130,
-                      height: 42,
-                      onPressed: () {
-                        if (_currentStep == 0 && _validateStep1()) {
-                          setState(() => _currentStep = 1);
-                        } else if (_currentStep == 1 && _validateStep2()) {
-                          setState(() => _currentStep = 2);
-                        }
-                      },
-                    )
-                  else
-                    CustomButton(
-                      text: isMobile ? 'Create Case' : 'Create Treatment Case',
-                      icon: PhosphorIconsRegular.check,
-                      width: isMobile ? 140 : 200,
-                      height: 42,
-                      isLoading: _isSubmitting,
-                      onPressed: _submitTreatment,
-                    ),
+                  if (isMobile) _buildMobileStepIndicator(isDark),
+                  _buildCurrentStepContent(context),
                 ],
               ),
             ),
+      footer: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isMobile ? 14 : 24,
+          vertical: isMobile ? 12 : 16,
+        ),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: isDark ? AppColors.borderDark : AppColors.borderLight,
+              width: 1,
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            if (_currentStep > 0)
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _currentStep--),
+                icon: const Icon(Icons.arrow_back_rounded, size: 14),
+                label: Text('Back', style: TextStyle(fontSize: isMobile ? 12 : 13)),
+                style: OutlinedButton.styleFrom(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isMobile ? 8 : 12,
+                    vertical: isMobile ? 8 : 10,
+                  ),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            const Spacer(),
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 10),
+                minimumSize: const Size(0, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(false),
+              child: Text('Cancel', style: TextStyle(fontSize: isMobile ? 12 : 13)),
+            ),
+            const SizedBox(width: 6),
+            if (_currentStep < 2)
+              CustomButton(
+                text: 'Next Step →',
+                width: isMobile ? 100 : 130,
+                height: 40,
+                onPressed: () {
+                  if (_currentStep == 0 && _validateStep1()) {
+                    setState(() => _currentStep = 1);
+                  } else if (_currentStep == 1 && _validateStep2()) {
+                    setState(() => _currentStep = 2);
+                  }
+                },
+              )
+            else
+              CustomButton(
+                text: isMobile ? 'Create Case' : 'Create Treatment Case',
+                icon: PhosphorIconsRegular.check,
+                width: isMobile ? 115 : 200,
+                height: 40,
+                isLoading: _isSubmitting,
+                onPressed: _submitTreatment,
+              ),
           ],
         ),
       ),
@@ -610,6 +664,88 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildMobileStepIndicator(bool isDark) {
+    final stepLabels = ['1. Case Info', '2. Schedule', '3. Medicines'];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.cardDark : const Color(0xFFF4F7F1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: isDark ? AppColors.borderDark : const Color(0xFFE2EBDC)),
+      ),
+      child: Row(
+        children: List.generate(3, (index) {
+          final isCurrent = _currentStep == index;
+          final isDone = _currentStep > index;
+          return Expanded(
+            child: InkWell(
+              onTap: () {
+                if (index == 0) {
+                  setState(() => _currentStep = 0);
+                } else if (index == 1 && _validateStep1()) {
+                  setState(() => _currentStep = 1);
+                } else if (index == 2 && _validateStep1() && _validateStep2()) {
+                  setState(() => _currentStep = 2);
+                }
+              },
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isCurrent
+                            ? AppColors.primary
+                            : (isDone ? AppColors.success : (isDark ? Colors.white12 : Colors.grey.shade300)),
+                      ),
+                      child: Center(
+                        child: isDone
+                            ? const Icon(Icons.check, size: 12, color: Colors.white)
+                            : Text(
+                                '${index + 1}',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: isCurrent ? Colors.white : Colors.grey.shade700,
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        stepLabels[index],
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
+                          color: isCurrent
+                              ? AppColors.primary
+                              : (isDone ? AppColors.success : Colors.grey.shade600),
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (index < 2)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 14,
+                        color: Colors.grey.shade400,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
       ),
     );
   }
@@ -728,8 +864,8 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
             final name = cow.calfName != null && cow.calfName!.trim().isNotEmpty
                 ? cow.calfName!.trim()
                 : 'Unnamed';
-            final shed = cow.shed?.shedName ?? 'Unassigned';
-            return '$tag • $name (Shed: $shed)';
+            final shed = (cow.shed != null && cow.shed!.display.isNotEmpty) ? cow.shed!.display : 'Unassigned';
+            return '$tag • $name (Shed ID: $shed)';
           },
           compareFn: (a, b) => a.id == b.id,
           onChanged: (val) => setState(() => _selectedCow = val),
@@ -738,7 +874,7 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
             final name = cow.calfName != null && cow.calfName!.trim().isNotEmpty
                 ? cow.calfName!.trim()
                 : 'Unnamed';
-            final shed = cow.shed?.shedName ?? 'Unassigned';
+            final shed = (cow.shed != null && cow.shed!.display.isNotEmpty) ? cow.shed!.display : 'Unassigned';
 
             return Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -810,14 +946,17 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
                   children: [
                     const Icon(PhosphorIconsRegular.cow, size: 20, color: AppColors.primary),
                     const SizedBox(width: 8),
-                    Text(
-                      'Selected: ${_selectedCow!.tagId} (${_selectedCow!.calfName ?? 'Cattle'})',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    Flexible(
+                      child: Text(
+                        'Selected: ${_selectedCow!.tagId} (${_selectedCow!.calfName ?? 'Cattle'})',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
                 Text(
-                  'Gender: ${_selectedCow!.isFemale ? 'Female' : 'Male'} • Shed: ${_selectedCow!.shed?.shedName ?? 'None'}',
+                  'Gender: ${_selectedCow!.isFemale ? 'Female' : 'Male'} • Shed ID: ${(_selectedCow!.shed != null && _selectedCow!.shed!.display.isNotEmpty) ? _selectedCow!.shed!.display : 'None'}',
                   style: const TextStyle(fontSize: 12, color: Colors.grey),
                 ),
               ],
@@ -833,25 +972,78 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
           hint: 'e.g. Acute Bovine Mastitis, FMD, Fever, Bloat...',
           controller: _diseaseController,
           prefixIcon: const Icon(PhosphorIconsRegular.firstAid, size: 18),
+          onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 8),
         // Common disease suggestion chips
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: _commonDiseases.map((d) {
-            return ActionChip(
-              label: Text(d, style: const TextStyle(fontSize: 11)),
-              backgroundColor: isDark ? AppColors.cardDark : const Color(0xFFF3F7EF),
-              side: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight),
-              onPressed: () {
-                setState(() => _diseaseController.text = d);
-              },
-            );
-          }).toList(),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(PhosphorIconsRegular.sparkle, size: 13, color: AppColors.primary),
+                const SizedBox(width: 5),
+                Text(
+                  'Quick Pick Condition:',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _commonDiseases.map((d) {
+                  final isSelected = _diseaseController.text.trim().toLowerCase() == d.trim().toLowerCase();
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: FilterChip(
+                      selected: isSelected,
+                      showCheckmark: isSelected,
+                      checkmarkColor: Colors.white,
+                      label: Text(
+                        d,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                          color: isSelected
+                              ? Colors.white
+                              : (isDark ? AppColors.textPrimaryDark : const Color(0xFF1E2D17)),
+                        ),
+                      ),
+                      selectedColor: AppColors.primary,
+                      backgroundColor: isDark ? AppColors.cardDark : const Color(0xFFF3F7EF),
+                      side: BorderSide(
+                        color: isSelected
+                            ? AppColors.primary
+                            : (isDark ? AppColors.borderDark : const Color(0xFFD6E2CE)),
+                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      onSelected: (selected) {
+                        setState(() {
+                          if (selected) {
+                            _diseaseController.text = d;
+                          } else {
+                            if (_diseaseController.text.trim().toLowerCase() == d.trim().toLowerCase()) {
+                              _diseaseController.clear();
+                            }
+                          }
+                        });
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
         ),
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 18),
 
         // Symptoms Multi-Select Tags
         Text(
@@ -870,13 +1062,25 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
             final isSelected = _selectedSymptoms.contains(sym);
             return FilterChip(
               selected: isSelected,
-              label: Text(sym, style: const TextStyle(fontSize: 11.5)),
-              selectedColor: AppColors.primary,
-              checkmarkColor: Colors.white,
-              labelStyle: TextStyle(
-                color: isSelected ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              label: Text(
+                sym,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark ? AppColors.textPrimaryDark : const Color(0xFF1E2D17)),
+                ),
               ),
+              selectedColor: AppColors.primary,
+              backgroundColor: isDark ? AppColors.cardDark : const Color(0xFFF3F7EF),
+              checkmarkColor: Colors.white,
+              side: BorderSide(
+                color: isSelected
+                    ? AppColors.primary
+                    : (isDark ? AppColors.borderDark : const Color(0xFFD6E2CE)),
+              ),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               onSelected: (_) => _toggleSymptom(sym),
             );
           }).toList(),
@@ -1123,6 +1327,7 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
   // ---------------------------------------------------------------------------
   Widget _buildStep2Scheduling(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isMobile = MediaQuery.of(context).size.width < 650;
 
     final parsedDoses = int.tryParse(_totalDosesController.text.trim()) ?? 0;
     // Strictly clamp preview between 0 and 15 so UI never hangs
@@ -1316,7 +1521,7 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
         const SizedBox(height: 12),
 
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(isMobile ? 12 : 16),
           decoration: BoxDecoration(
             color: isDark ? AppColors.cardDark : const Color(0xFFF9FAF7),
             borderRadius: BorderRadius.circular(12),
@@ -1337,113 +1542,158 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
                 )
               : Column(
                   children: List.generate(scheduleDates.length, (idx) {
-              final doseNum = idx + 1;
-              final date = scheduleDates[idx];
-              final isFirst = idx == 0;
-              final isLast = idx == scheduleDates.length - 1;
+                    final doseNum = idx + 1;
+                    final date = scheduleDates[idx];
+                    final isFirst = idx == 0;
+                    final isLast = idx == scheduleDates.length - 1;
 
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6.0),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
+                    return Container(
+                      margin: const EdgeInsets.symmetric(vertical: 4.0),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isMobile ? 10 : 12,
+                        vertical: isMobile ? 8 : 10,
+                      ),
                       decoration: BoxDecoration(
                         color: isFirst
-                            ? AppColors.success
-                            : (isDark ? AppColors.surfaceDark : Colors.white),
-                        shape: BoxShape.circle,
+                            ? AppColors.success.withValues(alpha: isDark ? 0.12 : 0.05)
+                            : (isDark ? Colors.white.withValues(alpha: 0.02) : Colors.white),
+                        borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: isFirst ? AppColors.success : AppColors.primary,
-                          width: 1.5,
+                          color: isFirst
+                              ? AppColors.success.withValues(alpha: isDark ? 0.4 : 0.25)
+                              : (isDark ? AppColors.borderDark : const Color(0xFFE2E8F0)),
+                          width: isFirst ? 1.2 : 0.8,
                         ),
                       ),
-                      child: Center(
-                        child: Text(
-                          '$doseNum',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: isFirst ? Colors.white : AppColors.primary,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Row(
-                            children: [
-                              Text(
-                                'Dose $doseNum ${isFirst ? "(Immediate - Today)" : ""}',
+                          Container(
+                            width: isMobile ? 28 : 32,
+                            height: isMobile ? 28 : 32,
+                            decoration: BoxDecoration(
+                              color: isFirst
+                                  ? AppColors.success
+                                  : (isDark ? AppColors.surfaceDark : Colors.grey.shade100),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isFirst ? AppColors.success : AppColors.primary,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Center(
+                              child: Text(
+                                '$doseNum',
                                 style: TextStyle(
+                                  fontSize: isMobile ? 11 : 12,
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: isFirst ? AppColors.success : null,
+                                  color: isFirst ? Colors.white : AppColors.primary,
                                 ),
                               ),
-                              if (isFirst) ...[
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.successBg,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: const Text(
-                                    'AUTO-GIVEN',
-                                    style: TextStyle(
-                                      color: AppColors.success,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              if (isLast && !isFirst) ...[
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: const Text(
-                                    'FINAL DOSE',
-                                    style: TextStyle(
-                                      color: AppColors.primary,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
+                            ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            DateFormat('EEEE, dd MMMM yyyy').format(date),
-                            style: const TextStyle(fontSize: 12, color: Colors.grey),
+                          SizedBox(width: isMobile ? 10 : 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 3,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      isFirst
+                                          ? (isMobile ? 'Dose $doseNum (Today)' : 'Dose $doseNum (Immediate - Today)')
+                                          : 'Dose $doseNum',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: isMobile ? 12.5 : 13,
+                                        color: isFirst
+                                            ? AppColors.success
+                                            : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                      ),
+                                    ),
+                                    if (isFirst)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.successBg,
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'AUTO-GIVEN',
+                                          style: TextStyle(
+                                            color: AppColors.success,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            letterSpacing: 0.3,
+                                          ),
+                                        ),
+                                      ),
+                                    if (isLast && !isFirst)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primary.withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'FINAL DOSE',
+                                          style: TextStyle(
+                                            color: AppColors.primary,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            letterSpacing: 0.3,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  DateFormat(isMobile ? 'EEE, dd MMM yyyy' : 'EEEE, dd MMMM yyyy').format(date),
+                                  style: TextStyle(
+                                    fontSize: isMobile ? 11 : 12,
+                                    color: isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isMobile ? 6 : 8,
+                              vertical: isMobile ? 2.5 : 3.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isFirst
+                                  ? AppColors.successBg
+                                  : (isDark ? Colors.white10 : const Color(0xFFF1F5F9)),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              isFirst
+                                  ? (isMobile ? 'Administered' : 'Administered Now')
+                                  : (isMobile ? 'Scheduled' : 'Scheduled Alert'),
+                              style: TextStyle(
+                                fontSize: isMobile ? 10 : 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: isFirst
+                                    ? AppColors.success
+                                    : (isDark ? AppColors.textMutedDark : const Color(0xFF64748B)),
+                              ),
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                    Text(
-                      isFirst ? 'Administered Now' : 'Scheduled Alert',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: isFirst ? AppColors.success : Colors.grey,
-                      ),
-                    ),
-                  ],
+                    );
+                  }),
                 ),
-              );
-            }),
-          ),
         ),
       ],
     );
@@ -1454,57 +1704,117 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
   // ---------------------------------------------------------------------------
   Widget _buildStep3Medicines(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isMobile = MediaQuery.of(context).size.width < 650;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Initial Prescribed Medicines *',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  'Prescribe inventory medicines or custom outside doctor drugs',
-                  style: TextStyle(fontSize: 12, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
-                ),
-              ],
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ElevatedButton.icon(
-                  onPressed: () => _addMedicineDraft(fromStock: true),
-                  icon: const Icon(PhosphorIconsRegular.plus, size: 16),
-                  label: const Text('From Inventory'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: () => _addMedicineDraft(fromStock: false),
-                  icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 16),
-                  label: const Text('Outside Medicine'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: isDark ? Colors.white70 : AppColors.textPrimaryLight,
-                    side: BorderSide(
-                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
+        if (isMobile) ...[
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Initial Prescribed Medicines *',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Prescribe inventory medicines or custom outside doctor drugs',
+                style: TextStyle(fontSize: 12, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => _addMedicineDraft(fromStock: true),
+                      icon: const Icon(PhosphorIconsRegular.plus, size: 15),
+                      label: const Text(
+                        'From Inventory',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ],
-        ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _addMedicineDraft(fromStock: false),
+                      icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 15),
+                      label: const Text(
+                        'Outside Medicine',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? Colors.white70 : AppColors.textPrimaryLight,
+                        side: BorderSide(
+                          color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ] else ...[
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Initial Prescribed Medicines *',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    'Prescribe inventory medicines or custom outside doctor drugs',
+                    style: TextStyle(fontSize: 12, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: () => _addMedicineDraft(fromStock: true),
+                    icon: const Icon(PhosphorIconsRegular.plus, size: 16),
+                    label: const Text('From Inventory'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _addMedicineDraft(fromStock: false),
+                    icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 16),
+                    label: const Text('Outside Medicine'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: isDark ? Colors.white70 : AppColors.textPrimaryLight,
+                      side: BorderSide(
+                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
 
         // List of Medicine Draft Cards
@@ -1533,11 +1843,13 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                             decoration: BoxDecoration(
                               color: draft.isStockItem
                                   ? AppColors.primary.withValues(alpha: 0.1)
@@ -1545,15 +1857,14 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              draft.isStockItem ? 'INVENTORY STOCK' : "DOCTOR'S OUTSIDE DRUG",
+                              draft.isStockItem ? 'INVENTORY STOCK' : "OUTSIDE DRUG",
                               style: TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 fontWeight: FontWeight.bold,
                                 color: draft.isStockItem ? AppColors.primary : AppColors.warning,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
                           Text(
                             'Medicine #${index + 1}',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
@@ -1563,15 +1874,20 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text('Stock Item', style: TextStyle(fontSize: 12)),
-                          Switch(
-                            value: draft.isStockItem,
-                            activeThumbColor: AppColors.primary,
-                            onChanged: (val) {
-                              setState(() => draft.isStockItem = val);
-                            },
+                          const Text('Stock Item', style: TextStyle(fontSize: 11.5)),
+                          Transform.scale(
+                            scale: 0.8,
+                            child: Switch(
+                              value: draft.isStockItem,
+                              activeThumbColor: AppColors.primary,
+                              onChanged: (val) {
+                                setState(() => draft.isStockItem = val);
+                              },
+                            ),
                           ),
                           IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
                             icon: const Icon(PhosphorIconsRegular.trash, size: 18, color: Colors.red),
                             tooltip: 'Remove',
                             onPressed: () => _removeMedicineDraft(index),
@@ -1610,12 +1926,11 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
                             controller: draft.medicineNameController,
                             prefixIcon: const Icon(PhosphorIconsRegular.pill, size: 18),
                           ),
-                    const SizedBox(height: 12),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          flex: 3,
+                          flex: 1,
                           child: CustomTextField(
                             label: 'Dosage *',
                             hint: 'e.g. 15 ml',
@@ -1625,7 +1940,7 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          flex: 2,
+                          flex: 1,
                           child: CustomDropdownSearch<String>(
                             label: 'Unit',
                             hint: 'Unit',
@@ -1638,22 +1953,19 @@ class _AddTreatmentDialogState extends State<AddTreatmentDialog> {
                             },
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 2,
-                          child: CustomDropdownSearch<String>(
-                            label: 'Route',
-                            hint: 'Route',
-                            prefixIcon: PhosphorIconsRegular.arrowsSplit,
-                            items: _medicineRoutes,
-                            selectedItem: draft.route,
-                            itemAsString: (r) => r,
-                            onChanged: (val) {
-                              if (val != null) setState(() => draft.route = val);
-                            },
-                          ),
-                        ),
                       ],
+                    ),
+                    const SizedBox(height: 12),
+                    CustomDropdownSearch<String>(
+                      label: 'Route',
+                      hint: 'Route (e.g. IM, IV, Oral)',
+                      prefixIcon: PhosphorIconsRegular.arrowsSplit,
+                      items: _medicineRoutes,
+                      selectedItem: draft.route,
+                      itemAsString: (r) => r,
+                      onChanged: (val) {
+                        if (val != null) setState(() => draft.route = val);
+                      },
                     ),
                   ] else
                     Row(

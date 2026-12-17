@@ -8,11 +8,14 @@ abstract class AppRoutes {
   static const String users = '/users';
   static const String gaushalas = '/gaushalas';
   static const String sheds = '/sheds';
+  static const String shedCows = '/shed-cows';
+  static const String shedCowList = '/shed-cows/list';
   static const String breeds = '/breeds';
   static const String types = '/types';
   static const String feedItems = '/feed-items';
   static const String feedTransactions = '/feed-transactions';
   static const String cows = '/cows';
+  static const String cowDetails = '/cow-details';
   static const String addCow = '/add-cow';
   static const String editCow = '/edit-cow';
   static const String medicalStock = '/medical-stock';
@@ -23,9 +26,11 @@ abstract class AppRoutes {
   static const String workers = '/workers';
   static const String departments = '/departments';
   static const String milk = '/milk';
+  static const String milkSummary = '/milk-summary';
   static const String forbidden = '/403-forbidden';
   static const String userPermissions = '/user-permissions';
   static const String moduleManagement = '/module-management';
+  static const String notifications = '/notifications';
   // ignore: constant_identifier_names
   static const String MODULE_MANAGEMENT = '/module-management';
 }

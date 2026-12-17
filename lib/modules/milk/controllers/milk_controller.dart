@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:math';
+import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 
+import 'package:ayushka/app/core/utils/file_download_helper.dart';
 import 'package:ayushka/app/core/widgets/custom_snackbar.dart';
 import 'package:ayushka/app/data/models/cow_model.dart';
 import 'package:ayushka/app/data/models/notification_model.dart';
@@ -14,11 +19,13 @@ import 'package:ayushka/app/data/services/permission_service.dart';
 import 'package:ayushka/app/data/services/storage_service.dart';
 import 'package:ayushka/app/routes/app_routes.dart';
 import '../models/fridge_stock_model.dart';
+import '../models/milk_bulk_import_model.dart';
 import '../models/milk_daily_summary_model.dart';
 import '../models/milk_disposal_model.dart';
 import '../models/milk_distribution_model.dart';
 import '../models/milk_production_model.dart';
 import '../services/milk_api_service.dart';
+import '../views/dialogs/milk_bulk_import_dialog.dart';
 
 /// Main GetxController for Milk Production & Distribution Module
 class MilkController extends GetxController {
@@ -227,6 +234,220 @@ class MilkController extends GetxController {
   }
 
   // ---------------------------------------------------------------------------
+  // BULK EXCEL IMPORT & TEMPLATE DOWNLOAD STATE & ACTIONS
+  // ---------------------------------------------------------------------------
+
+  // Download Template State
+  final RxBool isDownloadingTemplate = false.obs;
+  final RxDouble downloadProgress = 0.0.obs;
+  final RxInt downloadedBytes = 0.obs;
+  final RxInt totalDownloadBytes = 0.obs;
+
+  // Excel Upload & Import State
+  final RxBool isUploadingExcel = false.obs;
+  final RxDouble uploadProgress = 0.0.obs;
+  final RxInt uploadedBytes = 0.obs;
+  final RxInt totalUploadBytes = 0.obs;
+  final RxBool isProcessingServer = false.obs;
+  final RxBool isUploadSuccess = false.obs;
+  final RxnString uploadError = RxnString();
+  final RxString uploadingFileName = ''.obs;
+  final RxInt importedCount = 0.obs;
+  final RxInt failedCount = 0.obs;
+  final RxInt totalRowsCount = 0.obs;
+  final RxList<MilkImportErrorItem> importErrors = <MilkImportErrorItem>[].obs;
+  final RxList<MilkImportRecordItem> importedRecords = <MilkImportRecordItem>[].obs;
+  final RxString uploadSuccessMessage = ''.obs;
+
+  /// Formats raw byte count into human-readable string (e.g. "1.2 MB")
+  String formatBytes(int bytes, [int decimals = 1]) {
+    if (bytes <= 0) return '0 B';
+    const suffixes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    final i = (log(bytes) / log(1024)).floor();
+    final clampedIndex = i.clamp(0, suffixes.length - 1);
+    return '${(bytes / pow(1024, clampedIndex)).toStringAsFixed(decimals)} ${suffixes[clampedIndex]}';
+  }
+
+  /// Downloads the Excel import template directly in browser
+  /// GET /api/v1/milk/import-template?gaushalaId={gaushalaId}&date={date}&shift={shift}
+  Future<void> downloadTemplate({String? shift}) async {
+    if (isDownloadingTemplate.value) return;
+
+    final targetShift = shift ?? (productionShift.value == 'all' ? null : productionShift.value);
+
+    isDownloadingTemplate.value = true;
+    downloadProgress.value = 0.0;
+    downloadedBytes.value = 0;
+    totalDownloadBytes.value = 0;
+
+    try {
+      if (activeCows.isEmpty || activeWorkers.isEmpty) {
+        await fetchAuxData();
+      }
+
+      final result = await _milkApiService.downloadImportTemplate(
+        gaushalaId: currentGaushalaId,
+        date: selectedDateFormatted,
+        shift: targetShift,
+        cows: milkingCows.isNotEmpty ? milkingCows : activeCows,
+        workers: activeWorkers,
+        gaushalaName: selectedGaushalaName,
+        onReceiveProgress: (received, total) {
+          downloadedBytes.value = received;
+          if (total > 0) {
+            totalDownloadBytes.value = total;
+            downloadProgress.value = (received / total).clamp(0.0, 1.0);
+          }
+        },
+      );
+
+      // Trigger web/desktop browser download
+      await FileDownloadHelper.download(
+        bytes: result.bytes,
+        fileName: result.fileName,
+      );
+
+      downloadProgress.value = 1.0;
+
+      CustomSnackbar.showSuccess(
+        title: 'Template Downloaded',
+        message: 'Saved ${result.fileName} (${formatBytes(result.bytes.length)})',
+      );
+    } catch (e) {
+      CustomSnackbar.showError(
+        title: 'Download Failed',
+        message: 'Could not download template: ${e.toString().replaceAll('Exception:', '').trim()}',
+      );
+    } finally {
+      isDownloadingTemplate.value = false;
+    }
+  }
+
+  /// Opens file picker for Excel / CSV file (.xlsx, .xls, .csv) and displays animated import dialog
+  Future<void> pickAndUploadExcel(BuildContext context) async {
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx', 'xls', 'csv'],
+      );
+
+      if (file == null) {
+        return;
+      }
+
+      final fileBytes = await file.readAsBytes();
+      if (fileBytes.isEmpty) {
+        CustomSnackbar.showError(
+          title: 'Empty File',
+          message: 'The selected file is empty or could not be read.',
+        );
+        return;
+      }
+
+      if (!context.mounted) return;
+
+      // Show animated import dialog
+      MilkBulkImportDialog.show(
+        context: context,
+        fileName: file.name,
+        fileBytes: fileBytes,
+        controller: this,
+      );
+    } catch (e) {
+      CustomSnackbar.showError(
+        title: 'File Selection Error',
+        message: 'Failed to select Excel file: ${e.toString()}',
+      );
+    }
+  }
+
+  /// Executes upload of Excel file to backend with live byte progress and error handling
+  Future<void> executeUploadExcel({
+    required List<int> fileBytes,
+    required String fileName,
+  }) async {
+    isUploadingExcel.value = true;
+    uploadProgress.value = 0.0;
+    uploadedBytes.value = 0;
+    totalUploadBytes.value = fileBytes.length;
+    isProcessingServer.value = false;
+    isUploadSuccess.value = false;
+    uploadError.value = null;
+    uploadingFileName.value = fileName;
+    importedCount.value = 0;
+    failedCount.value = 0;
+    totalRowsCount.value = 0;
+    importErrors.clear();
+    importedRecords.clear();
+    uploadSuccessMessage.value = '';
+
+    try {
+      if (activeCows.isEmpty || activeWorkers.isEmpty) {
+        await fetchAuxData();
+      }
+
+      final result = await _milkApiService.uploadMilkExcel(
+        fileBytes: fileBytes,
+        fileName: fileName,
+        gaushalaId: currentGaushalaId.isNotEmpty ? currentGaushalaId : null,
+        defaultDate: selectedDateFormatted,
+        defaultShift: productionShift.value == 'all' ? 'morning' : productionShift.value,
+        cows: milkingCows.isNotEmpty ? milkingCows : activeCows,
+        workers: activeWorkers,
+        onSendProgress: (sent, total) {
+          uploadedBytes.value = sent;
+          if (total > 0) {
+            totalUploadBytes.value = total;
+            uploadProgress.value = (sent / total).clamp(0.0, 1.0);
+          }
+          if (sent >= total && total > 0) {
+            // All bytes sent to server, backend processing started
+            isProcessingServer.value = true;
+          }
+        },
+      );
+
+      isProcessingServer.value = false;
+      isUploadSuccess.value = true;
+
+      importedCount.value = result.importedCount;
+      failedCount.value = result.failedCount;
+      totalRowsCount.value = result.totalRows;
+      importErrors.assignAll(result.errors);
+      importedRecords.assignAll(result.imported);
+      uploadSuccessMessage.value = result.message;
+
+      // Automatically refresh Milk table/grid and summary metrics on success
+      await refreshDateSensitiveData();
+
+      if (result.failedCount == 0) {
+        CustomSnackbar.showSuccess(
+          title: 'Import Successful',
+          message: '${result.importedCount} milk production records imported successfully.',
+        );
+      } else {
+        CustomSnackbar.showWarning(
+          title: 'Import Completed with Issues',
+          message: '${result.importedCount} records imported, ${result.failedCount} rows failed.',
+        );
+      }
+    } catch (e) {
+      isProcessingServer.value = false;
+      isUploadSuccess.value = false;
+      if (e is DioException) {
+        uploadError.value = e.response?.data?['message']?.toString() ??
+            e.response?.data?['error']?.toString() ??
+            e.message ??
+            'Upload failed.';
+      } else {
+        uploadError.value = e.toString().replaceAll('Exception:', '').trim();
+      }
+    } finally {
+      isUploadingExcel.value = false;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 3. DISTRIBUTION TAB STATE
   // ---------------------------------------------------------------------------
   final RxString distributionShift = 'all'.obs;
@@ -397,6 +618,10 @@ class MilkController extends GetxController {
   // AUXILIARY DATA (COWS & WORKERS)
   // ---------------------------------------------------------------------------
   final RxList<CowModel> activeCows = <CowModel>[].obs;
+
+  /// Returns only active cattle currently in "Milking" or "Milking Pregnant" stage.
+  List<CowModel> get milkingCows => activeCows.where((c) => c.isMilkingOrMilkingPregnant).toList();
+
   final RxList<WorkerModel> activeWorkers = <WorkerModel>[].obs;
   final RxBool isLoadingAuxData = false.obs;
 

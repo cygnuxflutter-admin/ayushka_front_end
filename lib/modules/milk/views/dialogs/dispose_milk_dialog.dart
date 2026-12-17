@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../../app/core/values/app_colors.dart';
+import '../../../../app/core/widgets/adaptive_dialog_frame.dart';
 import '../../../../app/core/widgets/custom_button.dart';
 import '../../../../app/core/widgets/custom_dropdown_search.dart';
 import '../../../../app/core/widgets/custom_snackbar.dart';
@@ -39,12 +40,13 @@ class DisposeMilkDialog extends StatefulWidget {
         return;
       }
     }
-    await Get.dialog(
-      DisposeMilkDialog(
+    await showAppAdaptiveDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => DisposeMilkDialog(
         initialMilkDate: milkDate,
         maxQuantity: maxQuantity,
       ),
-      barrierDismissible: false,
     );
   }
 
@@ -130,29 +132,22 @@ class _DisposeMilkDialogState extends State<DisposeMilkDialog> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 660),
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Header
-              _buildHeader(isDark),
-              const SizedBox(height: 16),
-              const Divider(height: 1),
-              const SizedBox(height: 16),
+    final headerWidget = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      child: _buildHeader(isDark),
+    );
 
-              // Body
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
+    return AdaptiveDialogFrame(
+      title: 'Record Milk Disposal',
+      header: headerWidget,
+      maxWidth: 560,
+      maxHeight: 660,
+      body: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24.0),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // Caution Banner
@@ -343,32 +338,25 @@ class _DisposeMilkDialogState extends State<DisposeMilkDialog> {
                   ),
                 ),
               ),
-
-              const SizedBox(height: 16),
-              const Divider(height: 1),
-              const SizedBox(height: 16),
-
-              // Footer Actions
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  CustomButton(
-                    text: 'Cancel',
-                    variant: ButtonVariant.outlined,
-                    onPressed: _isSubmitting ? null : () => Get.back(),
-                  ),
-                  const SizedBox(width: 12),
-                  CustomButton(
-                    text: 'Confirm Disposal',
-                    variant: ButtonVariant.danger,
-                    icon: Icons.delete_sweep_rounded,
-                    isLoading: _isSubmitting,
-                    onPressed: _submit,
-                  ),
-                ],
-              ),
-            ],
-          ),
+      footer: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            CustomButton(
+              text: 'Cancel',
+              variant: ButtonVariant.outlined,
+              onPressed: _isSubmitting ? null : () => Get.back(),
+            ),
+            const SizedBox(width: 12),
+            CustomButton(
+              text: 'Confirm Disposal',
+              variant: ButtonVariant.danger,
+              icon: Icons.delete_sweep_rounded,
+              isLoading: _isSubmitting,
+              onPressed: _submit,
+            ),
+          ],
         ),
       ),
     );

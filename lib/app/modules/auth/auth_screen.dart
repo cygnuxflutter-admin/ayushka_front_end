@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:get/get.dart';
 import '../../core/utils/responsive_layout.dart';
 import '../../core/values/app_colors.dart';
@@ -184,7 +185,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     decoration: const BoxDecoration(
                       borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
                       image: DecorationImage(
-                        image: AssetImage('assets/images/gir_cattle_herd.jpg'),
+                        image: AssetImage('assets/images/gir_pasture_group.jpg'),
                         fit: BoxFit.cover,
                         alignment: Alignment.center,
                       ),
@@ -426,40 +427,40 @@ class _AuthVisualHeroState extends State<_AuthVisualHero> {
 
   final List<Map<String, String>> _slides = const [
     {
-      'image': 'assets/images/gir_cattle_herd.jpg',
-      'tag': 'GIR CATTLE HERD',
-      'title': 'Indigenous Gir Cattle Herd',
-      'subtitle': 'Vast herd of pedigree Gir cattle & calves grazing freely in open pastures.',
+      'image': 'assets/images/gir_pasture_group.jpg',
+      'tag': 'ORGANIC PASTURE',
+      'title': 'Purebred Gir Cows Grazing',
+      'subtitle': 'Small herd of pedigree Gir cows grazing freely on organic green pastures.',
       'badge1': '🌿 100% Organic Pasture',
       'badge2': '🥛 Pure A2 Vedic Milk',
-      'badge3': '🏷️ Herd Telemetry',
+      'badge3': '🏷️ Gir Herd Telemetry',
     },
     {
-      'image': 'assets/images/vedic_gaushala_herd.jpg',
-      'tag': 'VEDIC GAUSHALA',
-      'title': 'Traditional Dairy Gaushala',
-      'subtitle': 'Ethical open-air shelter with balanced green fodder & cruelty-free care.',
+      'image': 'assets/images/gir_gaushala_group.jpg',
+      'tag': 'GIR VEDIC GAUSHALA',
+      'title': 'Traditional Gir Dairy Shelter',
+      'subtitle': 'Healthy Gir cows feeding on fresh green fodder in an open, cruelty-free Vedic shelter.',
       'badge1': '🌾 Fresh Green Fodder',
       'badge2': '🩺 Daily Health Sync',
       'badge3': '🛡️ Zero Hormones',
     },
     {
-      'image': 'assets/images/sahiwal_gir_herd.jpg',
-      'tag': 'FREE-RANGE PASTURE',
-      'title': 'Sahiwal & Gir Pasture Cattle Herd',
-      'subtitle': 'Free-range grazing supporting natural vitality, high immunity, and premium milk.',
-      'badge1': '🧈 High Fat & SNF',
-      'badge2': '🧬 Pedigree Tracked',
-      'badge3': '🧪 Lab Certified Purity',
+      'image': 'assets/images/gir_godhuli_sunset.jpg',
+      'tag': 'GODHULI EVENING',
+      'title': 'Vedic Godhuli Gir Herd',
+      'subtitle': 'Majestic Gir cows walking peacefully during golden sunset in rural Saurashtra.',
+      'badge1': '✨ 100% Pure Gir Breed',
+      'badge2': '🧈 High Fat & SNF',
+      'badge3': '🧬 Pedigree Tracked',
     },
     {
-      'image': 'assets/images/gir_pasture_herd.jpg',
-      'tag': 'SUNSET GRAZING',
-      'title': 'Vedic Godhuli Evening Herd',
-      'subtitle': 'Calves and mothers resting peacefully across organic natural farmland.',
-      'badge1': '🐄 Healthy Cattle Herd',
-      'badge2': '🌱 Chemical-Free Soil',
-      'badge3': '✨ 100% Desi Breed',
+      'image': 'assets/images/gir_family_shade.jpg',
+      'tag': 'NATURAL HABITAT',
+      'title': 'Gir Mother Cows & Calves',
+      'subtitle': 'Loving Gir mothers resting peacefully with young calves under natural tree shade.',
+      'badge1': '🐄 Healthy Mother & Calf',
+      'badge2': '❤️ Cruelty-Free Ahimsa',
+      'badge3': '🧪 Lab Certified Purity',
     },
   ];
 
@@ -531,7 +532,7 @@ class _AuthVisualHeroState extends State<_AuthVisualHero> {
               errorBuilder: (context, error, stackTrace) => Container(
                 color: const Color(0xFF2E3E21),
                 child: const Center(
-                  child: Icon(Icons.pets_rounded, color: Colors.white30, size: 64),
+                  child: Icon(PhosphorIconsRegular.cow, color: Colors.white30, size: 64),
                 ),
               ),
             );

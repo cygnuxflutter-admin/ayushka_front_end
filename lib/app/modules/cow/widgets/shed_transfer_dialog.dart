@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../core/values/app_colors.dart';
+import '../../../core/widgets/adaptive_dialog_frame.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_loader.dart';
 import '../../../core/widgets/custom_snackbar.dart';
@@ -35,7 +36,7 @@ class ShedTransferDialog extends StatefulWidget {
     List<CowModel>? preselectedCows,
     required CowController controller,
   }) {
-    return showDialog<bool>(
+    return showAppAdaptiveDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => ShedTransferDialog(
@@ -226,7 +227,7 @@ class _ShedTransferDialogState extends State<ShedTransferDialog> {
     if (alreadyInTarget.length == _selectedCowIds.length) {
       CustomSnackbar.showWarning(
         title: 'Invalid Destination',
-        message: 'The selected cattle are already in ${_targetShed!.shedName} (${_targetShed!.shedNumber}). Please choose a different shed.',
+        message: 'The selected cattle are already in ${_targetShed!.display}. Please choose a different shed.',
       );
       return;
     }
@@ -269,73 +270,53 @@ class _ShedTransferDialogState extends State<ShedTransferDialog> {
     final isMobile = screenWidth < 600;
     final dialogWidth = (screenWidth - (isMobile ? 24 : 48)).clamp(260.0, 580.0);
 
-    return Dialog(
-      backgroundColor: isDark ? AppColors.cardDark : AppColors.cardLight,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: isDark ? AppColors.borderDark : AppColors.borderLight,
+    return AdaptiveDialogFrame(
+      title: 'Transfer Cattle to Shed',
+      header: _buildHeader(context, isDark),
+      maxWidth: dialogWidth,
+      maxHeight: MediaQuery.of(context).size.height * 0.90,
+      appBarActions: [
+        IconButton(
+          icon: const Icon(PhosphorIconsRegular.clockCounterClockwise, size: 20),
+          tooltip: 'Transfer History',
+          onPressed: () {
+            ShedTransferHistoryDialog.show(
+              context: context,
+              gaushalaId: _gaushalaId,
+              gaushalaName: _gaushalaName,
+              cow: widget.cow,
+              cowId: widget.cow?.id,
+            );
+          },
         ),
-      ),
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 12 : 24,
-        vertical: 24,
-      ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: dialogWidth,
-          maxHeight: MediaQuery.of(context).size.height * 0.90,
-        ),
+      ],
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ---------------------------------------------------------
-            // HEADER
-            // ---------------------------------------------------------
-            _buildHeader(context, isDark),
-            const Divider(height: 1),
+            // Gaushala Info Strip
+            _buildGaushalaInfoStrip(isDark),
+            const SizedBox(height: 18),
 
-            // ---------------------------------------------------------
-            // SCROLLABLE FORM BODY
-            // ---------------------------------------------------------
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Gaushala Info Strip
-                    _buildGaushalaInfoStrip(isDark),
-                    const SizedBox(height: 18),
+            // Section 1: Selected Cattle
+            _buildCattleSelectionSection(isDark),
+            const SizedBox(height: 20),
 
-                    // Section 1: Selected Cattle
-                    _buildCattleSelectionSection(isDark),
-                    const SizedBox(height: 20),
+            // Section 2: Destination Shed
+            _buildTargetShedSection(isDark),
+            const SizedBox(height: 20),
 
-                    // Section 2: Destination Shed
-                    _buildTargetShedSection(isDark),
-                    const SizedBox(height: 20),
+            // Section 3: Transfer Reason
+            _buildReasonSection(isDark),
+            const SizedBox(height: 20),
 
-                    // Section 3: Transfer Reason
-                    _buildReasonSection(isDark),
-                    const SizedBox(height: 20),
-
-                    // Section 4: Transfer Date & Time
-                    _buildDateTimeSection(isDark),
-                  ],
-                ),
-              ),
-            ),
-
-            // ---------------------------------------------------------
-            // FOOTER ACTION BUTTONS
-            // ---------------------------------------------------------
-            const Divider(height: 1),
-            _buildFooter(context, isDark),
+            // Section 4: Transfer Date & Time
+            _buildDateTimeSection(isDark),
           ],
         ),
       ),
+      footer: _buildFooter(context, isDark),
     );
   }
 
@@ -489,10 +470,14 @@ class _ShedTransferDialogState extends State<ShedTransferDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
           children: [
             Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
                   'CATTLE TO TRANSFER *',
@@ -563,13 +548,14 @@ class _ShedTransferDialogState extends State<ShedTransferDialog> {
             children: _selectedCowIds.map((id) {
               final cow = _cowsMap[id];
               final tag = cow?.tagId ?? id;
-              final shedName = cow?.shed?.shedName;
-              final shedNo = cow?.shed?.shedNumber;
-              final shedInfo = (shedName != null && shedName.isNotEmpty)
-                  ? '$shedName${(shedNo != null && shedNo.isNotEmpty) ? " ($shedNo)" : ""}'
+              final shedInfo = (cow?.shed != null && cow!.shed!.display.isNotEmpty)
+                  ? cow.shed!.display
                   : 'Unassigned';
 
               return Container(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.of(context).size.width - 64,
+                ),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: isDark ? AppColors.surfaceDark : const Color(0xFFF7F9FA),
@@ -595,18 +581,22 @@ class _ShedTransferDialogState extends State<ShedTransferDialog> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: AppColors.secondary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        'Current: $shedInfo',
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.secondary,
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                        decoration: BoxDecoration(
+                          color: AppColors.secondary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          'Current: $shedInfo',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.secondary,
+                          ),
                         ),
                       ),
                     ),
@@ -711,7 +701,7 @@ class _ShedTransferDialogState extends State<ShedTransferDialog> {
                           final cow = filtered[idx];
                           final isChecked = _selectedCowIds.contains(cow.id);
                           final shedLabel = cow.shed != null
-                              ? '${cow.shed!.shedName} (${cow.shed!.shedNumber})'
+                              ? cow.shed!.display
                               : 'Unassigned';
 
                           return _HoverableCowTransferItem(
@@ -879,7 +869,7 @@ class _ShedTransferDialogState extends State<ShedTransferDialog> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        '${shed.shedName} (${shed.shedNumber})',
+                        shed.display,
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: isCurrent ? FontWeight.bold : FontWeight.w600,
@@ -916,7 +906,7 @@ class _ShedTransferDialogState extends State<ShedTransferDialog> {
           dropdownBuilder: (context, selectedItem) {
             if (selectedItem != null) {
               return Text(
-                '${selectedItem.shedName} (${selectedItem.shedNumber})',
+                selectedItem.display,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

@@ -17,28 +17,58 @@ class NotificationController extends GetxController {
 
   final RxInt unreadCount = 0.obs;
   final RxList<NotificationModel> notifications = <NotificationModel>[].obs;
+  final RxList<NotificationModel> farmWarningAlerts = <NotificationModel>[].obs;
   final RxBool isLoading = false.obs;
   final RxBool isMarkingAllRead = false.obs;
   final RxnBool filterOnlyUnread = RxnBool(null); // null = all, true = only unread
+  final RxString filterMode = 'ALL'.obs; // 'ALL', 'WARNINGS', 'UNREAD'
 
   Timer? _pollingTimer;
 
   String get _currentGaushalaId => _gaushalaService.selectedGaushalaId;
+
+  /// Real badge count for the bell icon (DB notifications only)
+  int get totalUnreadCount => unreadCount.value;
+
+  /// Total alerts and notifications count
+  int get totalAlertsCount => notifications.length;
+
+  /// Total active warnings count
+  int get unreadWarningsCount => notifications.where((n) {
+        final t = (n.type ?? '').toUpperCase();
+        return (t.contains('WARN') || t.contains('ALERT') || n.title.contains('⚠️')) && !n.isRead;
+      }).length;
+
+  /// Filtered notifications list for the notification drawer / sheet
+  List<NotificationModel> get displayedNotifications {
+    final mode = filterMode.value;
+    if (mode == 'WARNINGS') {
+      return notifications.where((n) {
+        final t = (n.type ?? '').toUpperCase();
+        return t.contains('WARN') || t.contains('ALERT') || n.title.contains('⚠️');
+      }).toList();
+    } else if (mode == 'UNREAD') {
+      return notifications.where((n) => !n.isRead).toList();
+    } else {
+      // ALL
+      return notifications;
+    }
+  }
 
   @override
   void onInit() {
     super.onInit();
     if (_storageService.hasToken) {
       fetchUnreadCount();
+      fetchNotifications(isSilent: true);
       _startPeriodicPolling();
     }
 
     // Auto-refresh when active gaushala changes
     ever(_gaushalaService.selectedGaushala, (_) {
+      farmWarningAlerts.clear();
       fetchUnreadCount();
-      if (notifications.isNotEmpty) {
-        fetchNotifications();
-      }
+      fetchNotifications(isSilent: true);
     });
   }
 
@@ -56,6 +86,13 @@ class NotificationController extends GetxController {
         fetchUnreadCount();
       }
     });
+  }
+
+  /// Sets or updates live farm warnings in the notification pipeline (deprecated for app open)
+  void syncFarmWarnings(List<NotificationModel> warnings, {bool notifyIfNew = false}) {
+    // Farm warnings are shown directly in Dashboard Smart Alerts Center
+    // and not merged into user notifications on app open.
+    farmWarningAlerts.clear();
   }
 
   /// Fetches unread alert count for the app header bell badge
@@ -95,14 +132,28 @@ class NotificationController extends GetxController {
     }
   }
 
-  /// Sets notification filter: all vs unread
-  void setFilter(bool? onlyUnread) {
-    if (filterOnlyUnread.value == onlyUnread) return;
-    filterOnlyUnread.value = onlyUnread;
+  /// Sets notification filter mode: 'ALL', 'WARNINGS', or 'UNREAD'
+  void setFilterMode(String mode) {
+    if (filterMode.value == mode) return;
+    filterMode.value = mode;
+    if (mode == 'UNREAD') {
+      filterOnlyUnread.value = true;
+    } else {
+      filterOnlyUnread.value = null;
+    }
     fetchNotifications();
   }
 
-  /// Marks a single notification as read and navigates to the treatment case
+  /// Sets notification filter: all vs unread (backward-compatible)
+  void setFilter(bool? onlyUnread) {
+    if (onlyUnread == true) {
+      setFilterMode('UNREAD');
+    } else {
+      setFilterMode('ALL');
+    }
+  }
+
+  /// Marks a single notification as read and navigates intelligently by category
   Future<void> onNotificationTapped(NotificationModel notification) async {
     // Mark as read immediately if not already read
     if (!notification.isRead) {
@@ -119,14 +170,29 @@ class NotificationController extends GetxController {
       Get.back();
     }
 
-    // Navigate directly to TreatmentDetailsScreen if treatmentId is present
+    // Intelligent Route Navigation by Notification Type & Target
+    final type = (notification.type ?? '').toUpperCase();
     if (notification.treatmentId != null && notification.treatmentId!.isNotEmpty) {
       Get.toNamed(
         AppRoutes.treatmentDetails,
         arguments: {'treatmentId': notification.treatmentId},
       );
+    } else if (type.contains('MILK')) {
+      Get.toNamed(AppRoutes.milk);
+    } else if (type.contains('MED') || type.contains('PHARM')) {
+      Get.toNamed(AppRoutes.medicalStock);
+    } else if (type.contains('FEED')) {
+      Get.toNamed(AppRoutes.feedItems);
+    } else if (type.contains('HEAT')) {
+      Get.toNamed(AppRoutes.heats);
+    } else if (type.contains('BREED') || type.contains('MATING') || type.contains('PD')) {
+      Get.toNamed(AppRoutes.matings);
+    } else if (type.contains('SHED') || type.contains('HOUS')) {
+      Get.toNamed(AppRoutes.sheds);
+    } else if (type.contains('COW') || type.contains('CATTLE')) {
+      Get.toNamed(AppRoutes.cows);
     } else {
-      // General or cow alert -> navigate to treatments list
+      // General treatment or health alert -> navigate to treatments list
       Get.toNamed(AppRoutes.treatments);
     }
   }
@@ -149,6 +215,11 @@ class NotificationController extends GetxController {
 
   /// Marks all notifications for active Gaushala as read
   Future<void> markAllAsRead() async {
+    for (int i = 0; i < notifications.length; i++) {
+      notifications[i] = notifications[i].copyWith(isRead: true, readAt: DateTime.now());
+    }
+    unreadCount.value = 0;
+
     final gId = _currentGaushalaId;
     if (gId.isEmpty) return;
 
@@ -156,14 +227,12 @@ class NotificationController extends GetxController {
     try {
       final success = await _apiService.markAllNotificationsAsRead(gId);
       if (success) {
-        for (int i = 0; i < notifications.length; i++) {
-          notifications[i] = notifications[i].copyWith(isRead: true);
-        }
-        unreadCount.value = 0;
         CustomSnackbar.showSuccess(
           title: 'Notifications',
           message: 'All notifications marked as read',
         );
+      } else {
+        fetchUnreadCount();
       }
     } catch (e) {
       CustomSnackbar.showError(

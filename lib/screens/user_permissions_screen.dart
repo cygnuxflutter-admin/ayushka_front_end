@@ -27,7 +27,7 @@ class UserPermissionsScreen extends StatefulWidget {
     this.isDialog = false,
   });
 
-  /// Static helper to launch as an elegant modal dialog
+  /// Static helper to launch as an elegant modal dialog or screen on mobile
   static Future<void> show(
     BuildContext context, {
     required String userId,
@@ -35,48 +35,63 @@ class UserPermissionsScreen extends StatefulWidget {
     String? userRole,
     bool? isUserAdmin,
   }) {
-    return showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (context) {
-        final screenWidth = MediaQuery.of(context).size.width;
-        final isMobile = screenWidth < 650;
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: EdgeInsets.symmetric(
-            horizontal: isMobile ? 12 : 24,
-            vertical: isMobile ? 16 : 24,
-          ),
-          child: Container(
-            width: isMobile ? double.infinity : 1050,
-            constraints: BoxConstraints(
-              maxWidth: 1050,
-              maxHeight: MediaQuery.of(context).size.height * 0.9,
-            ),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.16),
-                blurRadius: 28,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: UserPermissionsScreen(
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isMobile = screenWidth < 768;
+
+    if (isMobile) {
+      return Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (context) => UserPermissionsScreen(
             userId: userId,
             userName: userName,
             userRole: userRole,
             isUserAdmin: isUserAdmin,
-            isDialog: true,
+            isDialog: false,
           ),
         ),
       );
-    },
-  );
-}
+    }
+
+    return showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 24,
+          ),
+          child: Container(
+            width: 1050,
+            constraints: BoxConstraints(
+              maxWidth: 1050,
+              maxHeight: MediaQuery.of(context).size.height * 0.9,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.16),
+                  blurRadius: 28,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: UserPermissionsScreen(
+              userId: userId,
+              userName: userName,
+              userRole: userRole,
+              isUserAdmin: isUserAdmin,
+              isDialog: true,
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   @override
   State<UserPermissionsScreen> createState() => _UserPermissionsScreenState();
@@ -469,6 +484,17 @@ class _UserPermissionsScreenState extends State<UserPermissionsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF7F9F6),
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: 'Back',
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Get.back();
+            }
+          },
+        ),
         title: Text('Permissions: $_displayName'),
         elevation: 0,
         backgroundColor: Colors.white,

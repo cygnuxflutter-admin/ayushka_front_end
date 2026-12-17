@@ -11,6 +11,8 @@ import '../../../data/models/cow_heat_model.dart';
 import '../../../data/models/worker_model.dart';
 import '../../../data/services/api_service.dart';
 import '../../../data/services/gaushala_session_service.dart';
+import '../../../core/utils/responsive_layout.dart';
+import '../../../core/widgets/adaptive_dialog_frame.dart';
 import '../heat_controller.dart';
 
 /// Dialog to update an existing Cow Heat observation record.
@@ -23,7 +25,7 @@ class EditHeatDialog extends StatefulWidget {
   });
 
   static Future<bool?> show(BuildContext context, CowHeatModel heat) {
-    return showDialog<bool>(
+    return showAppAdaptiveDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => EditHeatDialog(heat: heat),
@@ -54,7 +56,6 @@ class _EditHeatDialogState extends State<EditHeatDialog> {
   late HeatStage _selectedStage;
   late HeatIntensity _selectedIntensity;
   late HeatStatus _selectedStatus;
-  late Set<String> _selectedSigns;
   late TextEditingController _remarksController;
 
   final List<String> _quickTimeSlots = ['morning', 'evening', 'custom'];
@@ -71,7 +72,6 @@ class _EditHeatDialogState extends State<EditHeatDialog> {
     _selectedStage = widget.heat.heatStage;
     _selectedIntensity = widget.heat.intensity;
     _selectedStatus = widget.heat.status;
-    _selectedSigns = Set<String>.from(widget.heat.heatSigns);
     _remarksController = TextEditingController(text: widget.heat.remarks ?? '');
     _loadWorkers();
   }
@@ -128,7 +128,7 @@ class _EditHeatDialogState extends State<EditHeatDialog> {
       'heatDate': DateFormat('yyyy-MM-dd').format(_heatDate),
       'heatTime': finalTime.isNotEmpty ? finalTime : 'morning',
       'heatStage': _selectedStage.code,
-      'heatSigns': _selectedSigns.toList(),
+      'heatSigns': widget.heat.heatSigns,
       'intensity': _selectedIntensity.code,
       'status': _selectedStatus.code,
       if (_selectedWorker != null) 'observedByWorkerId': _selectedWorker!.id,
@@ -149,300 +149,302 @@ class _EditHeatDialogState extends State<EditHeatDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 760),
-        child: _isLoadingDropdowns
+    final headerWidget = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? AppColors.borderDark : AppColors.borderLight,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              PhosphorIconsRegular.pencilSimple,
+              color: AppColors.primary,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Update Heat Record',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Tag: ${widget.heat.cowTagId} • Cycle #${widget.heat.consecutiveHeatCount}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded),
+            splashRadius: 20,
+          ),
+        ],
+      ),
+    );
+
+    final dateWidget = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Observation Date *',
+          style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        InkWell(
+          onTap: _pickDate,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+              ),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                const Icon(PhosphorIconsRegular.calendar, size: 18, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Text(DateFormat('dd MMM yyyy').format(_heatDate)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final timeShiftWidget = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Time / Shift',
+          style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: _quickTimeSlots.map((slot) {
+            final isSelected = _heatTime == slot;
+            final label = slot == 'morning'
+                ? 'Morning'
+                : (slot == 'evening' ? 'Evening' : 'Custom');
+            return ChoiceChip(
+              label: Text(label),
+              selected: isSelected,
+              onSelected: (sel) {
+                if (sel) setState(() => _heatTime = slot);
+              },
+              selectedColor: AppColors.primary,
+              checkmarkColor: Colors.white,
+              labelStyle: TextStyle(
+                color: isSelected ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                fontSize: 12,
+              ),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+
+    final stageDropdown = CustomDropdownSearch<HeatStage>(
+      label: 'Heat Stage',
+      isRequired: true,
+      items: HeatStage.values,
+      selectedItem: _selectedStage,
+      itemAsString: (s) => s.label,
+      onChanged: (val) {
+        if (val != null) setState(() => _selectedStage = val);
+      },
+    );
+
+    final intensityDropdown = CustomDropdownSearch<HeatIntensity>(
+      label: 'Intensity',
+      isRequired: true,
+      items: HeatIntensity.values,
+      selectedItem: _selectedIntensity,
+      itemAsString: (i) => i.label,
+      onChanged: (val) {
+        if (val != null) setState(() => _selectedIntensity = val);
+      },
+    );
+
+    final statusDropdown = CustomDropdownSearch<HeatStatus>(
+      label: 'Heat Status',
+      isRequired: true,
+      items: HeatStatus.values,
+      selectedItem: _selectedStatus,
+      itemAsString: (s) => s.label,
+      onChanged: (val) {
+        if (val != null) setState(() => _selectedStatus = val);
+      },
+    );
+
+    final workerDropdown = CustomDropdownSearch<WorkerModel>(
+      label: 'Observed By (Worker)',
+      prefixIcon: PhosphorIconsRegular.user,
+      items: _workers,
+      selectedItem: _selectedWorker,
+      itemAsString: (w) => '${w.name}${w.departmentName != null ? ' (${w.departmentName})' : ''}',
+      searchable: true,
+      compareFn: (a, b) => a.id == b.id,
+      onChanged: (val) => setState(() => _selectedWorker = val),
+    );
+
+    return Form(
+      key: _formKey,
+      child: AdaptiveDialogFrame(
+        title: 'Update Heat Record',
+        header: headerWidget,
+        body: _isLoadingDropdowns
             ? SizedBox(height: 300, child: Center(child: CustomBrandedSpinner(message: 'Loading details...')))
-            : Form(
-                key: _formKey,
+            : SingleChildScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.all(isMobile ? 16 : 24),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                          ),
-                        ),
-                      ),
-                      child: Row(
+                    // Date and Time Row (Stacked vertically on mobile)
+                    if (isMobile) ...[
+                      dateWidget,
+                      const SizedBox(height: 14),
+                      timeShiftWidget,
+                    ] else ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              PhosphorIconsRegular.pencilSimple,
-                              color: AppColors.primary,
-                              size: 24,
-                            ),
-                          ),
+                          Expanded(child: dateWidget),
                           const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Update Heat Record',
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Tag: ${widget.heat.cowTagId} • Cycle #${widget.heat.consecutiveHeatCount}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.close_rounded),
-                            splashRadius: 20,
-                          ),
+                          Expanded(child: timeShiftWidget),
                         ],
                       ),
-                    ),
-
-                    // Body
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Date and Time Row
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Observation Date *',
-                                        style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      InkWell(
-                                        onTap: _pickDate,
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                          decoration: BoxDecoration(
-                                            border: Border.all(
-                                              color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                                            ),
-                                            borderRadius: BorderRadius.circular(10),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              const Icon(PhosphorIconsRegular.calendar, size: 18, color: AppColors.primary),
-                                              const SizedBox(width: 8),
-                                              Text(DateFormat('dd MMM yyyy').format(_heatDate)),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Time / Shift',
-                                        style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Row(
-                                        children: _quickTimeSlots.map((slot) {
-                                          final isSelected = _heatTime == slot;
-                                          final label = slot == 'morning'
-                                              ? 'Morning'
-                                              : (slot == 'evening' ? 'Evening' : 'Custom');
-                                          return Padding(
-                                            padding: const EdgeInsets.only(right: 6),
-                                            child: ChoiceChip(
-                                              label: Text(label),
-                                              selected: isSelected,
-                                              onSelected: (sel) {
-                                                if (sel) setState(() => _heatTime = slot);
-                                              },
-                                              selectedColor: AppColors.primary,
-                                              checkmarkColor: Colors.white,
-                                              labelStyle: TextStyle(
-                                                color: isSelected ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
-                                                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          );
-                                        }).toList(),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (_heatTime == 'custom') ...[
-                              const SizedBox(height: 10),
-                              CustomTextField(
-                                controller: _customTimeController,
-                                label: 'Specific Time',
-                              ),
-                            ],
-                            const SizedBox(height: 18),
-
-                            // Stage & Intensity Row
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: CustomDropdownSearch<HeatStage>(
-                                    label: 'Heat Stage',
-                                    isRequired: true,
-                                    items: HeatStage.values,
-                                    selectedItem: _selectedStage,
-                                    itemAsString: (s) => s.label,
-                                    onChanged: (val) {
-                                      if (val != null) setState(() => _selectedStage = val);
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: CustomDropdownSearch<HeatIntensity>(
-                                    label: 'Intensity',
-                                    isRequired: true,
-                                    items: HeatIntensity.values,
-                                    selectedItem: _selectedIntensity,
-                                    itemAsString: (i) => i.label,
-                                    onChanged: (val) {
-                                      if (val != null) setState(() => _selectedIntensity = val);
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-
-                            // Estrus Signs (Multi-select)
-                            Text(
-                              'Observed Signs',
-                              style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: HeatSignDefinition.all.map((def) {
-                                final isSelected = _selectedSigns.contains(def.code);
-                                return FilterChip(
-                                  label: Text(def.label),
-                                  selected: isSelected,
-                                  onSelected: (sel) {
-                                    setState(() {
-                                      if (sel) {
-                                        _selectedSigns.add(def.code);
-                                      } else {
-                                        _selectedSigns.remove(def.code);
-                                      }
-                                    });
-                                  },
-                                  selectedColor: AppColors.primary,
-                                  checkmarkColor: Colors.white,
-                                  labelStyle: TextStyle(
-                                    fontSize: 12,
-                                    color: isSelected ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
-                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 18),
-
-                            // Status & Worker
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: CustomDropdownSearch<HeatStatus>(
-                                    label: 'Heat Status',
-                                    isRequired: true,
-                                    items: HeatStatus.values,
-                                    selectedItem: _selectedStatus,
-                                    itemAsString: (s) => s.label,
-                                    onChanged: (val) {
-                                      if (val != null) setState(() => _selectedStatus = val);
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: CustomDropdownSearch<WorkerModel>(
-                                    label: 'Observed By (Worker)',
-                                    prefixIcon: PhosphorIconsRegular.user,
-                                    items: _workers,
-                                    selectedItem: _selectedWorker,
-                                    itemAsString: (w) => '${w.name}${w.departmentName != null ? ' (${w.departmentName})' : ''}',
-                                    searchable: true,
-                                    compareFn: (a, b) => a.id == b.id,
-                                    onChanged: (val) => setState(() => _selectedWorker = val),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-
-                            // Remarks
-                            CustomTextField(
-                              controller: _remarksController,
-                              label: 'Remarks / Notes',
-                              maxLines: 2,
-                            ),
-                          ],
-                        ),
+                    ],
+                    if (_heatTime == 'custom') ...[
+                      const SizedBox(height: 10),
+                      CustomTextField(
+                        controller: _customTimeController,
+                        label: 'Specific Time',
                       ),
-                    ),
+                    ],
+                    const SizedBox(height: 18),
 
-                    // Actions Footer
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          top: BorderSide(
-                            color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                    // Stage & Intensity Row (Stacked vertically on mobile)
+                    if (isMobile) ...[
+                      stageDropdown,
+                      const SizedBox(height: 14),
+                      intensityDropdown,
+                    ] else ...[
+                      Row(
                         children: [
-                          OutlinedButton(
-                            onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-                            child: const Text('Cancel'),
+                          Expanded(child: stageDropdown),
+                          const SizedBox(width: 14),
+                          Expanded(child: intensityDropdown),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+
+                    // Status & Worker (Stacked vertically on mobile)
+                    if (isMobile) ...[
+                      statusDropdown,
+                      const SizedBox(height: 14),
+                      workerDropdown,
+                    ] else ...[
+                      Row(
+                        children: [
+                          Expanded(child: statusDropdown),
+                          const SizedBox(width: 14),
+                          Expanded(child: workerDropdown),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+
+                    // Remarks
+                    CustomTextField(
+                      controller: _remarksController,
+                      label: 'Remarks / Notes',
+                      maxLines: 2,
+                    ),
+
+                    // Mobile Action Buttons (at the very bottom / last of scrollable form)
+                    if (isMobile) ...[
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              child: const Text('Cancel'),
+                            ),
                           ),
                           const SizedBox(width: 12),
-                          CustomButton(
-                            text: 'Update Record',
-                            icon: PhosphorIconsRegular.check,
-                            isLoading: _isSubmitting,
-                            onPressed: _submit,
+                          Expanded(
+                            child: CustomButton(
+                              text: 'Update Record',
+                              icon: PhosphorIconsRegular.check,
+                              isLoading: _isSubmitting,
+                              onPressed: _submit,
+                            ),
                           ),
                         ],
                       ),
+                      const SizedBox(height: 24),
+                    ],
+                  ],
+                ),
+              ),
+        footer: isMobile
+            ? null
+            : Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 12),
+                    CustomButton(
+                      text: 'Update Record',
+                      icon: PhosphorIconsRegular.check,
+                      isLoading: _isSubmitting,
+                      onPressed: _submit,
                     ),
                   ],
                 ),

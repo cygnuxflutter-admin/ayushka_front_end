@@ -377,9 +377,11 @@ class CowTreatmentModel {
       rawIsFemale = cowMap['isFemale'] == true || cowMap['is_female'] == true;
 
       if (cowMap['shed_id'] is Map) {
-        rawShedName = cowMap['shed_id']['shed_name']?.toString() ?? cowMap['shed_id']['name']?.toString();
+        final sMap = cowMap['shed_id'] as Map;
+        rawShedName = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['number'] ?? sMap['code'] ?? sMap['_id'] ?? sMap['id'] ?? sMap['shed_name'] ?? sMap['name'])?.toString();
       } else if (cowMap['shed'] is Map) {
-        rawShedName = cowMap['shed']['shed_name']?.toString() ?? cowMap['shed']['name']?.toString();
+        final sMap = cowMap['shed'] as Map;
+        rawShedName = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['number'] ?? sMap['code'] ?? sMap['_id'] ?? sMap['id'] ?? sMap['shed_name'] ?? sMap['name'])?.toString();
       }
 
       if (cowMap['breed'] is Map) {
@@ -403,14 +405,15 @@ class CowTreatmentModel {
     if (json['shedId'] is Map) {
       final shedMap = Map<String, dynamic>.from(json['shedId'] as Map);
       rawShedId = (shedMap['_id'] ?? shedMap['id'])?.toString();
-      rawShedName ??= shedMap['shed_name']?.toString() ?? shedMap['name']?.toString();
+      rawShedName ??= (shedMap['shedNumber'] ?? shedMap['shed_number'] ?? shedMap['number'] ?? shedMap['code'] ?? shedMap['_id'] ?? shedMap['id'] ?? shedMap['shed_name'] ?? shedMap['name'])?.toString();
     } else if (json['shed'] is Map) {
       final shedMap = Map<String, dynamic>.from(json['shed'] as Map);
       rawShedId = (shedMap['_id'] ?? shedMap['id'])?.toString();
-      rawShedName ??= shedMap['shed_name']?.toString() ?? shedMap['name']?.toString();
+      rawShedName ??= (shedMap['shedNumber'] ?? shedMap['shed_number'] ?? shedMap['number'] ?? shedMap['code'] ?? shedMap['_id'] ?? shedMap['id'] ?? shedMap['shed_name'] ?? shedMap['name'])?.toString();
     } else {
       rawShedId = json['shedId']?.toString() ?? json['shed_id']?.toString();
     }
+    rawShedName ??= rawShedId;
 
     // Parse symptoms
     List<String> parsedSymptoms = [];

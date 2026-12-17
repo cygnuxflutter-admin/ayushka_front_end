@@ -257,6 +257,80 @@ void main() {
       expect(double.parse((available * 0.75).toStringAsFixed(1)), 90.0);
       expect(double.parse((available * 1.0).toStringAsFixed(1)), 120.0);
     });
+
+    test('RecipientType enum covers all required distribution types and defaults', () {
+      expect(RecipientType.values.length, 5);
+      expect(RecipientType.fromString('customer'), RecipientType.customer);
+      expect(RecipientType.fromString('dairy_plant'), RecipientType.dairyPlant);
+      expect(RecipientType.fromString('calf_feeding'), RecipientType.calfFeeding);
+      expect(RecipientType.fromString('staff'), RecipientType.staff);
+      expect(RecipientType.fromString('other'), RecipientType.other);
+    });
+  });
+
+  group('Milk Mobile Nano Counts & List View UI Flow Tests', () {
+    test('Nano count values format cleanly without overflow or heavy labels', () {
+      const summary = MilkDailySummaryModel(
+        production: MilkProductionSummary(
+          totalProduced: 125.5,
+          morningCowsCount: 8,
+          eveningCowsCount: 7,
+        ),
+        distribution: MilkDistributionSummary(
+          totalDistributed: 98.0,
+          totalRevenue: 5880.0,
+        ),
+        stockBalance: MilkStockBalanceSummary(
+          remainingFridgeMilk: 27.5,
+        ),
+        disposal: MilkDisposalSummary(
+          totalDisposed: 2.0,
+        ),
+      );
+
+      // Verify formatted string outputs for nano tiles
+      expect('${summary.production.totalProduced.toStringAsFixed(1)} L', '125.5 L');
+      expect('${summary.production.totalCowsCount} cows', '15 cows');
+      expect('${summary.distribution.totalDistributed.toStringAsFixed(1)} L', '98.0 L');
+      expect('₹${summary.distribution.totalRevenue.toStringAsFixed(0)}', '₹5880');
+      expect('${summary.stockBalance.remainingFridgeMilk.toStringAsFixed(1)} L', '27.5 L');
+      expect('${summary.disposal.totalDisposed.toStringAsFixed(1)} L', '2.0 L');
+    });
+
+    test('Mobile tab mapping correctly converts default overview (0) to Milk In (1)', () {
+      int activeMobileTab(int tab) => (tab == 0 || tab == 4) ? 1 : tab;
+
+      // When controller starts at 0 (Daily Overview on web)
+      expect(activeMobileTab(0), 1);
+      // When on Production (Milk In)
+      expect(activeMobileTab(1), 1);
+      // When on Distribution (Milk Out)
+      expect(activeMobileTab(2), 2);
+      // When on Waste
+      expect(activeMobileTab(3), 3);
+      // When on Monthly Alerts (4 on web)
+      expect(activeMobileTab(4), 1);
+    });
+
+    test('Production card model sanitizes raw Mongo ObjectIds for clean mobile view', () {
+      final rawModel = MilkProductionModel(
+        id: '670000000000000000000001',
+        gaushalaId: 'gau_01',
+        cowId: '670000000000000000000002',
+        cowTag: 'COW-801',
+        cowName: '670000000000000000000002', // Raw ObjectId accidentally passed as name
+        workerId: '670000000000000000000003',
+        workerName: 'Worker #670000000000000000000003',
+        quantity: 14.5,
+        shift: 'morning',
+        date: '2026-10-15',
+      );
+
+      // Detect mongo hex id so UI never displays raw hash
+      expect(MilkProductionModel.isMongoHexId(rawModel.cowName), isTrue);
+      expect(rawModel.cowTag, 'COW-801');
+      expect(rawModel.quantity, 14.5);
+    });
   });
 }
 

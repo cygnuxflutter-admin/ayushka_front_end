@@ -22,6 +22,7 @@ import '../../data/services/permission_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
 import 'department_controller.dart';
+import 'views/add_worker_screen.dart';
 import 'views/edit_worker_screen.dart';
 
 /// Controller managing Worker Operations, Filters, Summary Metrics, and Dialogs.
@@ -550,6 +551,12 @@ class WorkerController extends GetxController {
       );
       return;
     }
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AddWorkerScreen()),
+      );
+      return;
+    }
     final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController();
     final Rx<DateTime> joiningDate = DateTime.now().obs;
@@ -959,6 +966,110 @@ class WorkerController extends GetxController {
   /// Backend rule: isActive = false, isDelete = false, and leavingDate is recorded.
   void openMarkLeftDialog(BuildContext context, WorkerModel worker) {
     final Rx<DateTime> leavingDate = (worker.leavingDate ?? DateTime.now()).obs;
+    final isMobile = ResponsiveLayout.isMobile(context);
+
+    Widget buildFormBody(BuildContext ctx) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Record departure date for "${worker.name}". Marking a worker as left will set their status to Inactive while preserving their records.',
+            style: const TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
+          ),
+          const SizedBox(height: 20),
+
+          // Leaving Date Picker
+          _buildDatePickerField(
+            context: ctx,
+            label: 'Date of Departure / Leaving Date',
+            selectedDate: leavingDate,
+            onDatePicked: (date) => leavingDate.value = date,
+          ),
+        ],
+      );
+    }
+
+    if (isMobile) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (ctx) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            return Scaffold(
+              backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+              appBar: AppBar(
+                title: const Text(
+                  'Mark as Left Gaushala',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+                elevation: 0,
+              ),
+              body: SafeArea(
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(16.0),
+                        child: buildFormBody(ctx),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: isDark ? AppColors.surfaceDark : Colors.white,
+                        border: Border(
+                          top: BorderSide(
+                            color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                            width: 1,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: CustomButton(
+                              text: 'Cancel',
+                              variant: ButtonVariant.outlined,
+                              height: 44,
+                              onPressed: () => Navigator.of(ctx).pop(),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 2,
+                            child: Obx(
+                              () => CustomButton(
+                                text: 'Confirm Departure',
+                                variant: ButtonVariant.secondary,
+                                backgroundColor: AppColors.warning,
+                                isLoading: isSubmitting.value,
+                                height: 44,
+                                onPressed: () async {
+                                  final ok = await markWorkerLeft(worker, leavingDate.value);
+                                  if (ok && ctx.mounted) {
+                                    Navigator.of(ctx).pop();
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      return;
+    }
 
     Get.dialog(
       Dialog(
@@ -1008,20 +1119,7 @@ class WorkerController extends GetxController {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  'Record departure date for "${worker.name}". Marking a worker as left will set their status to Inactive while preserving their records.',
-                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
-                ),
-                const SizedBox(height: 20),
-
-                // Leaving Date Picker
-                _buildDatePickerField(
-                  context: context,
-                  label: 'Date of Departure / Leaving Date',
-                  selectedDate: leavingDate,
-                  onDatePicked: (date) => leavingDate.value = date,
-                ),
-
+                buildFormBody(context),
                 const SizedBox(height: 24),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,

@@ -17,6 +17,7 @@ import 'package:ayushka/app/modules/dashboard/widgets/web_sidebar.dart';
 import 'package:ayushka/app/data/models/cow_model.dart';
 import 'package:ayushka/app/data/models/worker_model.dart';
 import 'package:ayushka/app/data/models/notification_model.dart';
+import 'package:ayushka/app/routes/app_routes.dart';
 import '../controllers/milk_controller.dart';
 import '../models/fridge_stock_model.dart';
 import '../models/milk_daily_summary_model.dart';
@@ -27,6 +28,7 @@ import 'dialogs/add_distribution_dialog.dart';
 import 'dialogs/add_production_dialog.dart';
 import 'dialogs/dispose_milk_dialog.dart';
 import 'dialogs/milk_alert_detail_dialog.dart';
+import 'milk_summary_tab_view.dart';
 
 /// Main Responsive Screen for Milk Production & Distribution Module
 class MilkMainView extends GetView<MilkController> {
@@ -93,6 +95,8 @@ class MilkMainView extends GetView<MilkController> {
                                   return _buildFridgeStockTab(context);
                                 case 4:
                                   return _buildMonthlyAlertsTab(context);
+                                case 5:
+                                  return const MilkSummaryTabView();
                                 default:
                                   return _buildOverviewTab(context);
                               }
@@ -141,6 +145,10 @@ class MilkMainView extends GetView<MilkController> {
                 AddProductionDialog.show(context, mode: ProductionEntryMode.single);
               } else if (val == 'bulk_prod') {
                 AddProductionDialog.show(context, mode: ProductionEntryMode.bulk);
+              } else if (val == 'upload_excel') {
+                controller.pickAndUploadExcel(context);
+              } else if (val == 'download_template') {
+                controller.downloadTemplate();
               } else if (val == 'distribute') {
                 AddDistributionDialog.show(context, milkDate: controller.selectedDate.value);
               } else if (val == 'dispose') {
@@ -168,6 +176,26 @@ class MilkMainView extends GetView<MilkController> {
                       const Icon(Icons.groups_rounded, size: 18, color: AppColors.primary),
                       const SizedBox(width: 10),
                       const Text('Bulk Shift Entry'),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'upload_excel',
+                  child: Row(
+                    children: [
+                      const Icon(PhosphorIconsRegular.fileArrowUp, size: 18, color: AppColors.primary),
+                      const SizedBox(width: 10),
+                      const Text('Bulk Upload Excel'),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'download_template',
+                  child: Row(
+                    children: [
+                      const Icon(PhosphorIconsRegular.fileArrowDown, size: 18, color: AppColors.primary),
+                      const SizedBox(width: 10),
+                      const Text('Download Template'),
                     ],
                   ),
                 ),
@@ -238,6 +266,8 @@ class MilkMainView extends GetView<MilkController> {
                     return _buildFridgeStockTab(context);
                   case 4:
                     return _buildMonthlyAlertsTab(context);
+                  case 5:
+                    return const MilkSummaryTabView();
                   default:
                     return _buildOverviewTab(context);
                 }
@@ -253,13 +283,29 @@ class MilkMainView extends GetView<MilkController> {
   // MOBILE SCAFFOLD
   // ===========================================================================
   Widget _buildMobileScaffold(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Milk Management'),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Back',
+            onPressed: () {
+              if (Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+              } else {
+                Get.offAllNamed(AppRoutes.dashboard);
+              }
+            },
+          ),
+          title: const Text(
+            'Milk Management',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
           actions: [
-            const NotificationBellWidget(),
             Obx(() {
               final isBusy = controller.isLoadingSummary.value ||
                   controller.isLoadingProduction.value ||
@@ -270,170 +316,801 @@ class MilkMainView extends GetView<MilkController> {
                     : const Icon(Icons.refresh_rounded),
                 tooltip: isBusy ? 'Refreshing...' : 'Refresh',
                 onPressed: isBusy ? null : controller.refreshAll,
+                visualDensity: VisualDensity.compact,
               );
             }),
-            PopupMenuButton<String>(
-              tooltip: 'Quick Actions',
-              icon: const Icon(PhosphorIconsRegular.dotsThreeVertical),
-              onSelected: (val) {
-                if (val == 'single_prod') {
-                  AddProductionDialog.show(context, mode: ProductionEntryMode.single);
-                } else if (val == 'bulk_prod') {
-                  AddProductionDialog.show(context, mode: ProductionEntryMode.bulk);
-                } else if (val == 'distribute') {
-                  AddDistributionDialog.show(context, milkDate: controller.selectedDate.value);
-                } else if (val == 'dispose') {
-                  DisposeMilkDialog.show(context, milkDate: controller.selectedDateFormatted);
-                } else if (val == 'analysis') {
-                  controller.runMonthlyAnalysis();
-                }
-              },
-              itemBuilder: (ctx) => [
-                if (controller.canAddProduction) ...[
-                  PopupMenuItem(
-                    value: 'single_prod',
-                    child: Row(
-                      children: [
-                        const Icon(PhosphorIconsRegular.drop, size: 18, color: AppColors.primary),
-                        const SizedBox(width: 10),
-                        const Text('Single Cow Yield'),
-                      ],
-                    ),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(46),
+            child: Container(
+              height: 46,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.surfaceDark : Colors.white,
+                border: Border(
+                  top: BorderSide(
+                    color: isDark ? AppColors.borderDark.withValues(alpha: 0.5) : AppColors.borderLight,
+                    width: 0.5,
                   ),
-                  PopupMenuItem(
-                    value: 'bulk_prod',
-                    child: Row(
-                      children: [
-                        const Icon(Icons.groups_rounded, size: 18, color: AppColors.primary),
-                        const SizedBox(width: 10),
-                        const Text('Bulk Shift Entry'),
-                      ],
-                    ),
-                  ),
-                ],
-                if (controller.canAddDistribution)
-                  PopupMenuItem(
-                    value: 'distribute',
-                    child: Row(
-                      children: [
-                        const Icon(PhosphorIconsRegular.truck, size: 18, color: Color(0xFFE98324)),
-                        const SizedBox(width: 10),
-                        const Text('Distribute Milk'),
-                      ],
-                    ),
-                  ),
-                if (controller.canDeleteProduction)
-                  PopupMenuItem(
-                    value: 'dispose',
-                    child: Row(
-                      children: [
-                        const Icon(Icons.delete_sweep_rounded, size: 18, color: AppColors.error),
-                        const SizedBox(width: 10),
-                        const Text('Dispose Spoilage'),
-                      ],
-                    ),
-                  ),
-                if (controller.canAddProduction || controller.canAddDistribution || controller.canDeleteProduction)
-                  const PopupMenuDivider(),
-                PopupMenuItem(
-                  value: 'analysis',
-                  child: Row(
-                    children: [
-                      const Icon(Icons.insights_rounded, size: 18, color: Color(0xFF2563EB)),
-                      const SizedBox(width: 10),
-                      const Text('Run Variance Analysis'),
-                    ],
+                  bottom: BorderSide(
+                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                    width: 1,
                   ),
                 ),
-              ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.chevron_left_rounded, size: 24),
+                    tooltip: 'Previous Day',
+                    onPressed: controller.previousDay,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  Obx(
+                    () => InkWell(
+                      onTap: () => _pickDate(context),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(PhosphorIconsRegular.calendar, size: 15, color: AppColors.primary),
+                            const SizedBox(width: 6),
+                            Text(
+                              controller.selectedDateDisplay,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                              ),
+                            ),
+                            if (controller.isSelectedDateToday) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'TODAY',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.arrow_drop_down_rounded,
+                              size: 18,
+                              color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.chevron_right_rounded, size: 24),
+                    tooltip: 'Next Day',
+                    onPressed: controller.nextDay,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
         drawer: MobileDrawer(
           currentUser: controller.currentUser,
           onLogout: controller.logout,
         ),
-        floatingActionButton: Obx(() {
-          final tab = controller.selectedTab.value;
-          switch (tab) {
-            case 1:
-              if (!controller.canAddProduction) return const SizedBox.shrink();
-              return FloatingActionButton.extended(
-                backgroundColor: AppColors.primary,
-                icon: const Icon(Icons.add_rounded, color: Colors.white),
-                label: const Text('Add Yield', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                onPressed: () => AddProductionDialog.show(
-                  context,
-                  mode: ProductionEntryMode.single,
-                  shift: controller.productionShift.value,
+        bottomNavigationBar: SafeArea(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.surfaceDark : Colors.white,
+              border: Border(
+                top: BorderSide(
+                  color: isDark ? AppColors.borderDark : AppColors.borderLight,
                 ),
-              );
-            case 2:
-              if (!controller.canAddDistribution) return const SizedBox.shrink();
-              return FloatingActionButton.extended(
-                backgroundColor: const Color(0xFFE98324),
-                icon: const Icon(PhosphorIconsRegular.truck, color: Colors.white),
-                label: const Text('Distribute', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                onPressed: () => AddDistributionDialog.show(
-                  context,
-                  milkDate: controller.selectedDate.value,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, -2),
                 ),
-              );
-            case 3:
-              if (!controller.canDeleteProduction) return const SizedBox.shrink();
-              return FloatingActionButton.extended(
-                backgroundColor: AppColors.error,
-                icon: const Icon(Icons.delete_sweep_rounded, color: Colors.white),
-                label: const Text('Dispose', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                onPressed: () => DisposeMilkDialog.show(
-                  context,
-                  milkDate: controller.selectedDateFormatted,
-                ),
-              );
-            default:
-              if (!controller.canAddProduction && !controller.canAddDistribution && !controller.canDeleteProduction) {
-                return const SizedBox.shrink();
-              }
-              return FloatingActionButton.extended(
-                backgroundColor: AppColors.primary,
-                icon: const Icon(Icons.add_rounded, color: Colors.white),
-                label: const Text('Record Milk', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                onPressed: () => _showQuickActionModal(context),
-              );
-          }
-        }),
+              ],
+            ),
+            child: Row(
+              children: [
+                if (controller.canAddProduction)
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        onPressed: () => _showAddProductionOptions(context),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(PhosphorIconsRegular.drop, size: 16),
+                            SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                '+ Add Milk',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (controller.canAddProduction && controller.canAddDistribution)
+                  const SizedBox(width: 8),
+                if (controller.canAddDistribution)
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFE98324),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        onPressed: () => AddDistributionDialog.show(
+                          context,
+                          milkDate: controller.selectedDate.value,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(PhosphorIconsRegular.truck, size: 16),
+                            SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                '+ Milk Out',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (controller.canDeleteProduction) ...[
+                  const SizedBox(width: 8),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => DisposeMilkDialog.show(
+                      context,
+                      milkDate: controller.selectedDateFormatted,
+                    ),
+                    child: Container(
+                      height: 44,
+                      width: 44,
+                      decoration: BoxDecoration(
+                        color: AppColors.error.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                      ),
+                      child: const Icon(Icons.delete_sweep_rounded, size: 20, color: AppColors.error),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
         body: RefreshIndicator(
           onRefresh: controller.refreshAll,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 14.0),
+            padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildTopActionBar(context, isCompact: true),
+                // 1. Mobile Segmented Tab Selector (Milk In, Milk Out, Waste)
+                _buildMobileSegmentedTabs(context),
+                const SizedBox(height: 10),
+
+                // 2. Scrollable Shift Filter Row (ZERO OVERFLOW)
+                _buildMobileShiftFilterRow(context),
                 const SizedBox(height: 12),
-                _buildModuleTabs(context, isCompact: true),
-                const SizedBox(height: 14),
-                Obx(() {
-                  switch (controller.selectedTab.value) {
-                    case 0:
-                      return _buildOverviewTab(context, isCompact: true);
-                    case 1:
-                      return _buildProductionTab(context);
-                    case 2:
-                      return _buildDistributionTab(context);
-                    case 3:
-                      return _buildFridgeStockTab(context);
-                    case 4:
-                      return _buildMonthlyAlertsTab(context);
-                    default:
-                      return _buildOverviewTab(context, isCompact: true);
-                  }
-                }),
-                const SizedBox(height: 70), // FloatingActionButton clearance
+
+                // 3. Active List View
+                _buildMobileActiveList(context),
+                const SizedBox(height: 16),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickDate(BuildContext context) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: controller.selectedDate.value,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked != null) {
+      controller.setSelectedDate(picked);
+    }
+  }
+
+  Widget _buildMobileSegmentedTabs(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Obx(() {
+      final tab = controller.selectedTab.value;
+      final activeTab = (tab == 0 || tab == 4) ? 1 : tab;
+
+      return Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.surfaceDark : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isDark ? AppColors.borderDark : AppColors.borderLight,
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: _buildMobileSegmentPill(
+                label: 'Milk In',
+                icon: PhosphorIconsRegular.drop,
+                count: controller.productionTotal.value,
+                color: AppColors.primary,
+                isSelected: activeTab == 1,
+                isDark: isDark,
+                onTap: () => controller.changeTab(1),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: _buildMobileSegmentPill(
+                label: 'Milk Out',
+                icon: PhosphorIconsRegular.truck,
+                count: controller.distributionTotal.value,
+                color: const Color(0xFFE98324),
+                isSelected: activeTab == 2,
+                isDark: isDark,
+                onTap: () => controller.changeTab(2),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: _buildMobileSegmentPill(
+                label: 'Waste',
+                icon: Icons.delete_sweep_rounded,
+                count: controller.disposalTotal.value,
+                color: AppColors.error,
+                isSelected: activeTab == 3,
+                isDark: isDark,
+                onTap: () => controller.changeTab(3),
+              ),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
+  Widget _buildMobileShiftFilterRow(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Obx(() {
+      final tab = controller.selectedTab.value;
+      final activeTab = (tab == 0 || tab == 4) ? 1 : tab;
+
+      if (activeTab == 1) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: _buildProductionShiftTabs(context, isDark),
+        );
+      } else if (activeTab == 2) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: _buildDistributionShiftTabs(context, isDark),
+        );
+      } else {
+        final stock = controller.dailySummary.value?.stockBalance.remainingFridgeMilk ?? 0.0;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: const Color(0xFF2563EB).withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFF2563EB).withValues(alpha: 0.25)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.kitchen_rounded, size: 14, color: Color(0xFF2563EB)),
+              const SizedBox(width: 6),
+              Text(
+                'Available In Fridge Pool: ${stock.toStringAsFixed(1)} L',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2563EB),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+    });
+  }
+
+  Widget _buildMobileActiveList(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Obx(() {
+      final tab = controller.selectedTab.value;
+      final activeTab = (tab == 0 || tab == 4) ? 1 : tab;
+
+      switch (activeTab) {
+        case 1:
+          return _buildMobileProductionList(context, isDark);
+        case 2:
+          return _buildMobileDistributionList(context, isDark);
+        case 3:
+          return _buildMobileDisposalList(context, isDark);
+        default:
+          return _buildMobileProductionList(context, isDark);
+      }
+    });
+  }
+
+  void _showAddProductionOptions(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) {
+        return Container(
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.surfaceDark : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.white24 : Colors.black12,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(PhosphorIconsRegular.drop, color: AppColors.primary, size: 20),
+                      ),
+                      const SizedBox(width: 12),
+                      const Text(
+                        'Record Milk Production',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                      ),
+                    ),
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.add_rounded, color: AppColors.primary, size: 22),
+                    ),
+                    title: const Text('Single Cow Yield', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    subtitle: const Text('Enter milk quantity for a specific cow', style: TextStyle(fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      AddProductionDialog.show(
+                        context,
+                        mode: ProductionEntryMode.single,
+                        shift: controller.productionShift.value,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                      ),
+                    ),
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2563EB).withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.groups_rounded, color: Color(0xFF2563EB), size: 22),
+                    ),
+                    title: const Text('Bulk Shift Entry', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    subtitle: const Text('Enter milk for all cows in one go', style: TextStyle(fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      AddProductionDialog.show(
+                        context,
+                        mode: ProductionEntryMode.bulk,
+                        shift: controller.productionShift.value,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                      ),
+                    ),
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(PhosphorIconsRegular.fileArrowUp, color: Color(0xFF10B981), size: 22),
+                    ),
+                    title: const Text('Bulk Upload Excel', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    subtitle: const Text('Import milk records directly from .xlsx/.csv spreadsheet', style: TextStyle(fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      controller.pickAndUploadExcel(context);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                      ),
+                    ),
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF6366F1).withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(PhosphorIconsRegular.fileArrowDown, color: Color(0xFF6366F1), size: 22),
+                    ),
+                    title: const Text('Download Excel Template', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    subtitle: const Text('Pre-configured template with dropdowns for cows & workers', style: TextStyle(fontSize: 12)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      controller.downloadTemplate();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMobileSegmentPill({
+    required String label,
+    required IconData icon,
+    required int count,
+    required Color color,
+    required bool isSelected,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        decoration: BoxDecoration(
+          color: isSelected ? color : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.3),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: isSelected
+                  ? Colors.white
+                  : (isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight),
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? Colors.white.withValues(alpha: 0.25)
+                    : (isDark ? AppColors.cardDark : const Color(0xFFE2E8F0)),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileProductionList(BuildContext context, bool isDark) {
+    return Obx(() {
+      if (controller.isLoadingProduction.value) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: CustomListShimmer(itemCount: 4),
+        );
+      }
+
+      if (controller.productionList.isEmpty) {
+        return _buildMobileEmptyState(
+          context: context,
+          icon: PhosphorIconsRegular.cow,
+          title: controller.productionShift.value == 'all'
+              ? 'No milk production records for this date.'
+              : 'No ${controller.productionShift.value.capitalizeFirst} shift records for this date.',
+          subtitle: 'Use "+ Add Milk" at the bottom to record individual cow yields or enter shift totals.',
+          buttonText: 'Add Milk Yield',
+          color: AppColors.primary,
+          onAction: () => _showAddProductionOptions(context),
+        );
+      }
+
+      return Column(
+        children: [
+          _buildProductionCardsList(context, isDark),
+          const SizedBox(height: 8),
+          Obx(
+            () => CustomPagination(
+              totalItems: controller.productionTotal.value,
+              currentPage: controller.productionPage.value,
+              rowsPerPage: controller.productionLimit.value,
+              onPageChanged: controller.onProductionPageChanged,
+              onRowsPerPageChanged: controller.onProductionRowsPerPageChanged,
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+  Widget _buildMobileDistributionList(BuildContext context, bool isDark) {
+    return Obx(() {
+      if (controller.isLoadingDistribution.value) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: CustomListShimmer(itemCount: 4),
+        );
+      }
+
+      if (controller.distributionList.isEmpty) {
+        return _buildMobileEmptyState(
+          context: context,
+          icon: PhosphorIconsRegular.truck,
+          title: controller.distributionShift.value == 'all'
+              ? 'No milk distribution records for this date.'
+              : 'No ${controller.distributionShift.value.capitalizeFirst} shift distributions for this date.',
+          subtitle: 'Use "+ Milk Out" at the bottom to log customer, staff, or dairy deliveries.',
+          buttonText: 'Distribute Milk',
+          color: const Color(0xFFE98324),
+          onAction: () => AddDistributionDialog.show(
+            context,
+            milkDate: controller.selectedDate.value,
+          ),
+        );
+      }
+
+      return Column(
+        children: [
+          _buildDistributionCardsList(context, isDark),
+          const SizedBox(height: 8),
+          Obx(
+            () => CustomPagination(
+              totalItems: controller.distributionTotal.value,
+              currentPage: controller.distributionPage.value,
+              rowsPerPage: controller.distributionLimit.value,
+              onPageChanged: controller.onDistributionPageChanged,
+              onRowsPerPageChanged: controller.onDistributionRowsPerPageChanged,
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+  Widget _buildMobileDisposalList(BuildContext context, bool isDark) {
+    return Obx(() {
+      if (controller.isLoadingSummary.value) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: CustomListShimmer(itemCount: 3),
+        );
+      }
+
+      if (controller.disposalList.isEmpty) {
+        return _buildMobileEmptyState(
+          context: context,
+          icon: Icons.delete_sweep_rounded,
+          title: 'No waste or spoilage records for this date.',
+          subtitle: 'Spoiled, curdled, or discarded milk write-offs will appear here.',
+          buttonText: 'Record Waste',
+          color: AppColors.error,
+          onAction: () => DisposeMilkDialog.show(
+            context,
+            milkDate: controller.selectedDateFormatted,
+          ),
+        );
+      }
+
+      return Column(
+        children: [
+          _buildDisposalCardsList(context, isDark),
+          const SizedBox(height: 8),
+          Obx(
+            () => CustomPagination(
+              totalItems: controller.disposalTotal.value,
+              currentPage: controller.disposalPage.value,
+              rowsPerPage: controller.disposalLimit.value,
+              onPageChanged: controller.onDisposalPageChanged,
+              onRowsPerPageChanged: controller.onDisposalRowsPerPageChanged,
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+  Widget _buildMobileEmptyState({
+    required BuildContext context,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String buttonText,
+    required VoidCallback onAction,
+    required Color color,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.surfaceDark : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? AppColors.borderDark : AppColors.borderLight,
+        ),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 32, color: color),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+              ),
+            ),
+            const SizedBox(height: 16),
+            CustomButton(
+              text: buttonText,
+              icon: Icons.add_rounded,
+              height: 38,
+              onPressed: onAction,
+            ),
+          ],
         ),
       ),
     );
@@ -665,12 +1342,25 @@ class MilkMainView extends GetView<MilkController> {
       spacing: 10,
       runSpacing: 10,
       children: [
-        if (controller.canAddProduction)
+        if (controller.canAddProduction) ...[
           CustomButton(
             text: '+ Add Production',
             icon: PhosphorIconsRegular.drop,
             onPressed: () => AddProductionDialog.show(context, mode: ProductionEntryMode.single),
           ),
+          CustomButton(
+            text: 'Bulk Upload Excel',
+            icon: PhosphorIconsRegular.fileArrowUp,
+            variant: ButtonVariant.outlined,
+            onPressed: () => controller.pickAndUploadExcel(context),
+          ),
+          CustomButton(
+            text: 'Download Template',
+            icon: PhosphorIconsRegular.fileArrowDown,
+            variant: ButtonVariant.outlined,
+            onPressed: () => controller.downloadTemplate(),
+          ),
+        ],
         if (controller.canAddDistribution)
           CustomButton(
             text: '+ Distribute Milk',
@@ -696,12 +1386,14 @@ class MilkMainView extends GetView<MilkController> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 720) {
+        // Minimum width required to comfortably fit dateNavigator (~280px) and all action buttons (~850px) side-by-side
+        final canFitSideBySide = constraints.maxWidth >= 1180;
+        if (!canFitSideBySide) {
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               dateNavigator,
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               actionButtons,
             ],
           );
@@ -710,7 +1402,13 @@ class MilkMainView extends GetView<MilkController> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             dateNavigator,
-            actionButtons,
+            const SizedBox(width: 16),
+            Flexible(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: actionButtons,
+              ),
+            ),
           ],
         );
       },
@@ -730,6 +1428,7 @@ class MilkMainView extends GetView<MilkController> {
       {'title': 'Distribution', 'icon': PhosphorIconsRegular.truck},
       {'title': 'Fridge Stock & Spoilage', 'icon': Icons.kitchen_rounded},
       {'title': 'Monthly Variance & Alerts', 'icon': Icons.insights_rounded},
+      {'title': 'Milk Summary (Filtered)', 'icon': PhosphorIconsRegular.table},
     ];
 
     return Obx(() {
@@ -1693,7 +2392,22 @@ class MilkMainView extends GetView<MilkController> {
                     ? Wrap(
                         spacing: 10,
                         runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
+                          CustomButton(
+                            text: 'Download Template',
+                            icon: PhosphorIconsRegular.fileArrowDown,
+                            variant: ButtonVariant.outlined,
+                            height: 40,
+                            onPressed: () => controller.downloadTemplate(),
+                          ),
+                          CustomButton(
+                            text: 'Bulk Upload Excel',
+                            icon: PhosphorIconsRegular.fileArrowUp,
+                            variant: ButtonVariant.outlined,
+                            height: 40,
+                            onPressed: () => controller.pickAndUploadExcel(context),
+                          ),
                           CustomButton(
                             text: '+ Bulk Entry (Shift)',
                             icon: Icons.groups_rounded,
@@ -1733,6 +2447,30 @@ class MilkMainView extends GetView<MilkController> {
                           children: [
                             Expanded(
                               child: CustomButton(
+                                text: 'Template',
+                                icon: PhosphorIconsRegular.fileArrowDown,
+                                variant: ButtonVariant.outlined,
+                                height: 38,
+                                onPressed: () => controller.downloadTemplate(),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: CustomButton(
+                                text: 'Upload Excel',
+                                icon: PhosphorIconsRegular.fileArrowUp,
+                                variant: ButtonVariant.outlined,
+                                height: 38,
+                                onPressed: () => controller.pickAndUploadExcel(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: CustomButton(
                                 text: '+ Bulk Entry',
                                 icon: Icons.groups_rounded,
                                 variant: ButtonVariant.outlined,
@@ -1764,11 +2502,33 @@ class MilkMainView extends GetView<MilkController> {
                   );
                 }
 
+                if (constraints.maxWidth < 1050) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: shiftTabs,
+                      ),
+                      if (controller.canAddProduction) ...[
+                        const SizedBox(height: 12),
+                        actionButtons,
+                      ],
+                    ],
+                  );
+                }
+
                 return Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     shiftTabs,
-                    actionButtons,
+                    const SizedBox(width: 16),
+                    Flexible(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: actionButtons,
+                      ),
+                    ),
                   ],
                 );
               },
@@ -2023,7 +2783,10 @@ class MilkMainView extends GetView<MilkController> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     shiftTabs,
-                    actionBtn,
+                    const SizedBox(width: 16),
+                    Flexible(
+                      child: actionBtn,
+                    ),
                   ],
                 );
               },
@@ -3649,133 +4412,8 @@ class MilkMainView extends GetView<MilkController> {
       }).toList(),
     );
   }
-
-  void _showQuickActionModal(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Milk Quick Actions',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (controller.canAddProduction) ...[
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.add_rounded, color: AppColors.primary, size: 20),
-                    ),
-                    title: const Text('Record Single Cow Yield', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                    subtitle: const Text('Add yield for an individual cow', style: TextStyle(fontSize: 12)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      AddProductionDialog.show(
-                        context,
-                        mode: ProductionEntryMode.single,
-                        shift: controller.productionShift.value,
-                      );
-                    },
-                  ),
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF4F46E5).withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.groups_rounded, color: Color(0xFF4F46E5), size: 20),
-                    ),
-                    title: const Text('Bulk Production Entry', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                    subtitle: const Text('Enter milk for all cows in shed at once', style: TextStyle(fontSize: 12)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      AddProductionDialog.show(
-                        context,
-                        mode: ProductionEntryMode.bulk,
-                        shift: controller.productionShift.value,
-                      );
-                    },
-                  ),
-                ],
-                if (controller.canAddDistribution)
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE98324).withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(PhosphorIconsRegular.truck, color: Color(0xFFE98324), size: 20),
-                    ),
-                    title: const Text('Record Milk Distribution', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                    subtitle: const Text('Log sales, staff distribution, or calf feeding', style: TextStyle(fontSize: 12)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      AddDistributionDialog.show(
-                        context,
-                        milkDate: controller.selectedDate.value,
-                      );
-                    },
-                  ),
-                if (controller.canDeleteProduction)
-                  ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.errorBg,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.delete_sweep_rounded, color: AppColors.error, size: 20),
-                    ),
-                    title: const Text('Record Waste Disposal', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                    subtitle: const Text('Log curdled, spoiled, or wasted milk', style: TextStyle(fontSize: 12)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      DisposeMilkDialog.show(context);
-                    },
-                  ),
-                const SizedBox(height: 8),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
 }
+
 
 // ---------------------------------------------------------------------------
 // HOVERABLE MILK PRODUCTION TABLE ROW (HERD & CATTLE ANIMATED STYLE)

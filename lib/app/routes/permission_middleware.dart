@@ -35,14 +35,15 @@ class PermissionGuardMiddleware extends GetMiddleware {
       return const RouteSettings(name: AppRoutes.auth);
     }
 
-    final storageUser = storageService.getUser();
-    final permService = Get.isRegistered<PermissionService>() ? Get.find<PermissionService>() : null;
-    final bool isSuperAdmin = (storageUser?.isSuperAdmin ?? false) || (permService?.isSuperAdmin ?? false);
-    final bool isAdmin = isSuperAdmin || (storageUser?.isAdmin ?? false) || (permService?.isAdmin ?? false);
+    // 2. Permission check
+    if (!Get.isRegistered<PermissionService>()) {
+      return null;
+    }
+    final permissionService = Get.find<PermissionService>();
 
     // SuperAdmin only route check
     if (superAdminOnly) {
-      if (!isSuperAdmin) {
+      if (!permissionService.isSuperAdmin) {
         return RouteSettings(
           name: '${AppRoutes.forbidden}?route=${Uri.encodeComponent(route ?? '')}',
         );
@@ -51,24 +52,15 @@ class PermissionGuardMiddleware extends GetMiddleware {
     }
 
     // Admins bypass normal module permission restrictions
-    if (isAdmin) {
+    if (permissionService.isAdmin) {
       return null;
     }
 
     if (adminOnly) {
-      if (!isAdmin) {
-        return RouteSettings(
-          name: '${AppRoutes.forbidden}?route=${Uri.encodeComponent(route ?? '')}',
-        );
-      }
-      return null;
+      return RouteSettings(
+        name: '${AppRoutes.forbidden}?route=${Uri.encodeComponent(route ?? '')}',
+      );
     }
-
-    // 2. Permission check
-    if (permService == null) {
-      return null;
-    }
-    final permissionService = permService;
 
     if (requiredModule != null && requiredSubModule != null) {
       final allowed = permissionService.hasPermission(
@@ -130,7 +122,6 @@ class RoutePermissionRegistry {
           requiredModule: PermissionModules.role,
           requiredSubModule: PermissionSubModules.roleList,
           requiredAction: PermissionAction.view,
-          superAdminOnly: true,
         );
       case AppRoutes.users:
         return PermissionGuardMiddleware(
@@ -196,18 +187,6 @@ class RoutePermissionRegistry {
         return PermissionGuardMiddleware(
           requiredModule: PermissionModules.milkMgmt,
           requiredSubModule: PermissionSubModules.milkProduction,
-          requiredAction: PermissionAction.view,
-        );
-      case AppRoutes.heats:
-        return PermissionGuardMiddleware(
-          requiredModule: PermissionModules.cowHeat,
-          requiredSubModule: PermissionSubModules.heatList,
-          requiredAction: PermissionAction.view,
-        );
-      case AppRoutes.matings:
-        return PermissionGuardMiddleware(
-          requiredModule: PermissionModules.cowMating,
-          requiredSubModule: PermissionSubModules.matingList,
           requiredAction: PermissionAction.view,
         );
       default:

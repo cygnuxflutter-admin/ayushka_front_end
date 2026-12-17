@@ -88,7 +88,6 @@ class DepartmentController extends GetxController {
     required String departmentName,
     required String departmentCode,
     String? description,
-    bool showSnackbar = true,
   }) async {
     final gId = currentGaushalaId;
     if (gId.isEmpty) {
@@ -113,12 +112,10 @@ class DepartmentController extends GetxController {
         description: description?.trim(),
       );
       departments.insert(0, newDept);
-      if (showSnackbar) {
-        CustomSnackbar.showSuccess(
-          title: 'Department Created',
-          message: 'Department "${newDept.departmentName}" ($trimmedCode) created successfully.',
-        );
-      }
+      CustomSnackbar.showSuccess(
+        title: 'Department Created',
+        message: 'Department "${newDept.departmentName}" ($trimmedCode) created successfully.',
+      );
       return true;
     } catch (e) {
       String msg = 'Failed to create department.';
@@ -139,7 +136,6 @@ class DepartmentController extends GetxController {
     required String departmentCode,
     String? description,
     bool isActive = true,
-    bool showSnackbar = true,
   }) async {
     final trimmedName = departmentName.trim();
     final trimmedCode = departmentCode.trim().toUpperCase();
@@ -164,12 +160,10 @@ class DepartmentController extends GetxController {
         departments[index] = updated;
       }
 
-      if (showSnackbar) {
-        CustomSnackbar.showSuccess(
-          title: 'Department Updated',
-          message: 'Department "${updated.departmentName}" updated successfully.',
-        );
-      }
+      CustomSnackbar.showSuccess(
+        title: 'Department Updated',
+        message: 'Department "${updated.departmentName}" updated successfully.',
+      );
       return true;
     } catch (e) {
       String msg = 'Failed to update department.';
@@ -221,10 +215,8 @@ class DepartmentController extends GetxController {
     final codeController = TextEditingController();
     final descController = TextEditingController();
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) => Dialog(
+    Get.dialog(
+      Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
@@ -263,7 +255,11 @@ class DepartmentController extends GetxController {
                       IconButton(
                         icon: const Icon(Icons.close_rounded, size: 20),
                         onPressed: () {
-                          Navigator.of(dialogContext).pop();
+                          if (Get.isDialogOpen ?? false) {
+                            Get.back();
+                          } else if (context.mounted) {
+                            Navigator.of(context, rootNavigator: true).pop();
+                          }
                         },
                       ),
                     ],
@@ -307,7 +303,11 @@ class DepartmentController extends GetxController {
                         variant: ButtonVariant.outlined,
                         width: 100,
                         onPressed: () {
-                          Navigator.of(dialogContext).pop();
+                          if (Get.isDialogOpen ?? false) {
+                            Get.back();
+                          } else if (context.mounted) {
+                            Navigator.of(context, rootNavigator: true).pop();
+                          }
                         },
                       ),
                       const SizedBox(width: 12),
@@ -319,25 +319,18 @@ class DepartmentController extends GetxController {
                           width: 160,
                           onPressed: () async {
                             if (formKey.currentState?.validate() ?? false) {
-                              final deptName = nameController.text.trim();
-                              final deptCode = codeController.text.trim().toUpperCase();
                               final ok = await createDepartment(
-                                departmentName: deptName,
-                                departmentCode: deptCode,
-                                description: descController.text.trim(),
-                                showSnackbar: false,
+                                departmentName: nameController.text,
+                                departmentCode: codeController.text,
+                                description: descController.text,
                               );
                               if (ok) {
-                                if (dialogContext.mounted) {
-                                  Navigator.of(dialogContext).pop();
+                                if (Get.isDialogOpen ?? false) {
+                                  Get.back();
                                 } else if (context.mounted) {
                                   Navigator.of(context, rootNavigator: true).pop();
                                 }
                                 onSuccess?.call();
-                                CustomSnackbar.showSuccess(
-                                  title: 'Department Created',
-                                  message: 'Department "$deptName" ($deptCode) created successfully.',
-                                );
                               }
                             }
                           },
@@ -367,10 +360,8 @@ class DepartmentController extends GetxController {
     final descController = TextEditingController(text: dept.description);
     final RxBool isActive = dept.isActive.obs;
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) => Dialog(
+    Get.dialog(
+      Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
@@ -409,7 +400,11 @@ class DepartmentController extends GetxController {
                       IconButton(
                         icon: const Icon(Icons.close_rounded, size: 20),
                         onPressed: () {
-                          Navigator.of(dialogContext).pop();
+                          if (Get.isDialogOpen ?? false) {
+                            Get.back();
+                          } else if (context.mounted) {
+                            Navigator.of(context, rootNavigator: true).pop();
+                          }
                         },
                       ),
                     ],
@@ -465,7 +460,11 @@ class DepartmentController extends GetxController {
                         variant: ButtonVariant.outlined,
                         width: 100,
                         onPressed: () {
-                          Navigator.of(dialogContext).pop();
+                          if (Get.isDialogOpen ?? false) {
+                            Get.back();
+                          } else if (context.mounted) {
+                            Navigator.of(context, rootNavigator: true).pop();
+                          }
                         },
                       ),
                       const SizedBox(width: 12),
@@ -477,26 +476,20 @@ class DepartmentController extends GetxController {
                           width: 150,
                           onPressed: () async {
                             if (formKey.currentState?.validate() ?? false) {
-                              final deptName = nameController.text.trim();
                               final ok = await updateDepartment(
                                 dept.id,
-                                departmentName: deptName,
-                                departmentCode: codeController.text.trim().toUpperCase(),
-                                description: descController.text.trim(),
+                                departmentName: nameController.text,
+                                departmentCode: codeController.text,
+                                description: descController.text,
                                 isActive: isActive.value,
-                                showSnackbar: false,
                               );
                               if (ok) {
-                                if (dialogContext.mounted) {
-                                  Navigator.of(dialogContext).pop();
+                                if (Get.isDialogOpen ?? false) {
+                                  Get.back();
                                 } else if (context.mounted) {
                                   Navigator.of(context, rootNavigator: true).pop();
                                 }
                                 onSuccess?.call();
-                                CustomSnackbar.showSuccess(
-                                  title: 'Department Updated',
-                                  message: 'Department "$deptName" updated successfully.',
-                                );
                               }
                             }
                           },

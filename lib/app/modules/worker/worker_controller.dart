@@ -330,7 +330,6 @@ class WorkerController extends GetxController {
     required String departmentId,
     required DateTime joiningDate,
     String? gaushalaId,
-    bool showSnackbar = true,
   }) async {
     final gId = (gaushalaId != null && gaushalaId.isNotEmpty) ? gaushalaId : currentGaushalaId;
     if (gId.isEmpty) {
@@ -357,12 +356,10 @@ class WorkerController extends GetxController {
         joiningDate: joiningDate,
       );
 
-      if (showSnackbar) {
-        CustomSnackbar.showSuccess(
-          title: 'Worker Added',
-          message: 'Worker "${newWorker.name}" was added successfully.',
-        );
-      }
+      CustomSnackbar.showSuccess(
+        title: 'Worker Added',
+        message: 'Worker "${newWorker.name}" was added successfully.',
+      );
 
       fetchWorkers();
       fetchDepartmentSummary();
@@ -388,7 +385,6 @@ class WorkerController extends GetxController {
     required String name,
     required String departmentId,
     required bool isActive,
-    bool showSnackbar = true,
   }) async {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty) {
@@ -414,12 +410,10 @@ class WorkerController extends GetxController {
         workers[index] = updated;
       }
 
-      if (showSnackbar) {
-        CustomSnackbar.showSuccess(
-          title: 'Worker Updated',
-          message: 'Worker "${updated.name}" details updated successfully.',
-        );
-      }
+      CustomSnackbar.showSuccess(
+        title: 'Worker Updated',
+        message: 'Worker "${updated.name}" details updated successfully.',
+      );
 
       fetchDepartmentSummary();
       if (Get.isRegistered<DepartmentController>()) {
@@ -572,10 +566,8 @@ class WorkerController extends GetxController {
     }
     final Rxn<DepartmentModel> selectedDept = Rxn<DepartmentModel>(initialDept);
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) => Dialog(
+    Get.dialog(
+      Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
@@ -614,7 +606,11 @@ class WorkerController extends GetxController {
                       IconButton(
                         icon: const Icon(Icons.close_rounded, size: 20),
                         onPressed: () {
-                          Navigator.of(dialogContext).pop();
+                          if (Get.isDialogOpen ?? false) {
+                            Get.back();
+                          } else if (context.mounted) {
+                            Navigator.of(context, rootNavigator: true).pop();
+                          }
                         },
                       ),
                     ],
@@ -708,7 +704,11 @@ class WorkerController extends GetxController {
                         variant: ButtonVariant.outlined,
                         width: 100,
                         onPressed: () {
-                          Navigator.of(dialogContext).pop();
+                          if (Get.isDialogOpen ?? false) {
+                            Get.back();
+                          } else if (context.mounted) {
+                            Navigator.of(context, rootNavigator: true).pop();
+                          }
                         },
                       ),
                       const SizedBox(width: 12),
@@ -729,24 +729,18 @@ class WorkerController extends GetxController {
                                 return;
                               }
 
-                              final workerName = nameController.text.trim();
                               final ok = await createWorker(
-                                name: workerName,
+                                name: nameController.text,
                                 departmentId: selectedDept.value!.id,
                                 joiningDate: joiningDate.value,
                                 gaushalaId: selectedGaushala.value!.id,
-                                showSnackbar: false,
                               );
                               if (ok) {
-                                if (dialogContext.mounted) {
-                                  Navigator.of(dialogContext).pop();
+                                if (Get.isDialogOpen ?? false) {
+                                  Get.back();
                                 } else if (context.mounted) {
                                   Navigator.of(context, rootNavigator: true).pop();
                                 }
-                                CustomSnackbar.showSuccess(
-                                  title: 'Worker Added',
-                                  message: 'Worker "$workerName" was added successfully.',
-                                );
                               }
                             }
                           },
@@ -789,10 +783,8 @@ class WorkerController extends GetxController {
     final initialDept = deptCtrl.departments.firstWhereOrNull((d) => d.id == worker.departmentId);
     final Rxn<DepartmentModel> selectedDept = Rxn<DepartmentModel>(initialDept);
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) => Dialog(
+    Get.dialog(
+      Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
@@ -831,7 +823,11 @@ class WorkerController extends GetxController {
                       IconButton(
                         icon: const Icon(Icons.close_rounded, size: 20),
                         onPressed: () {
-                          Navigator.of(dialogContext).pop();
+                          if (Get.isDialogOpen ?? false) {
+                            Get.back();
+                          } else if (context.mounted) {
+                            Navigator.of(context, rootNavigator: true).pop();
+                          }
                         },
                       ),
                     ],
@@ -904,7 +900,11 @@ class WorkerController extends GetxController {
                         variant: ButtonVariant.outlined,
                         width: 100,
                         onPressed: () {
-                          Navigator.of(dialogContext).pop();
+                          if (Get.isDialogOpen ?? false) {
+                            Get.back();
+                          } else if (context.mounted) {
+                            Navigator.of(context, rootNavigator: true).pop();
+                          }
                         },
                       ),
                       const SizedBox(width: 12),
@@ -921,24 +921,18 @@ class WorkerController extends GetxController {
                                 return;
                               }
 
-                              final workerName = nameController.text.trim();
                               final ok = await updateWorker(
                                 worker.id,
-                                name: workerName,
+                                name: nameController.text,
                                 departmentId: selectedDept.value!.id,
                                 isActive: isActive.value,
-                                showSnackbar: false,
                               );
                               if (ok) {
-                                if (dialogContext.mounted) {
-                                  Navigator.of(dialogContext).pop();
+                                if (Get.isDialogOpen ?? false) {
+                                  Get.back();
                                 } else if (context.mounted) {
                                   Navigator.of(context, rootNavigator: true).pop();
                                 }
-                                CustomSnackbar.showSuccess(
-                                  title: 'Worker Updated',
-                                  message: 'Worker "$workerName" details updated successfully.',
-                                );
                               }
                             }
                           },

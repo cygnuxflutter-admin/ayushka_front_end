@@ -153,20 +153,8 @@ class HeatScreen extends GetView<HeatController> {
             slivers: [
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildMobileHeaderActions(context),
-                      const SizedBox(height: 14),
-                      _buildKpiSummaryCards(context, isCompact: true),
-                      const SizedBox(height: 14),
-                      _buildAlertCalloutBanner(context),
-                      const SizedBox(height: 14),
-                      _buildMobileFilterBar(context),
-                      const SizedBox(height: 14),
-                    ],
-                  ),
+                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 14.0),
+                  child: _buildMobileFilterBar(context),
                 ),
               ),
               _buildMobileHeatList(context),
@@ -247,10 +235,24 @@ class HeatScreen extends GetView<HeatController> {
 
   PreferredSizeWidget _buildMobileAppBar(BuildContext context) {
     return AppBar(
-      title: const Text('Cow Heat Management', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back_rounded),
+        tooltip: 'Back',
+        onPressed: () {
+          if (Navigator.of(context).canPop()) {
+            Navigator.of(context).pop();
+          } else {
+            Get.offAllNamed(AppRoutes.dashboard);
+          }
+        },
+      ),
+      title: const Text(
+        'Heat Monitoring',
+        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+        overflow: TextOverflow.ellipsis,
+      ),
       centerTitle: false,
       actions: [
-        const NotificationBellWidget(),
         Obx(() {
           final isBusy = controller.isRefreshing.value || controller.isLoading.value;
           return IconButton(
@@ -264,10 +266,6 @@ class HeatScreen extends GetView<HeatController> {
         const SizedBox(width: 8),
       ],
     );
-  }
-
-  Widget _buildMobileHeaderActions(BuildContext context) {
-    return const GlobalGaushalaSelector();
   }
 
   // ---------------------------------------------------------------------------
@@ -413,42 +411,24 @@ class HeatScreen extends GetView<HeatController> {
       );
 
       if (isCompact) {
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final isVeryNarrow = constraints.maxWidth < 420;
-            if (isVeryNarrow) {
-              return Column(
-                children: [
-                  activeTile,
-                  const SizedBox(height: 8),
-                  readyTile,
-                  const SizedBox(height: 8),
-                  repeatTile,
-                  const SizedBox(height: 8),
-                  totalTile,
-                ],
-              );
-            }
-            return Column(
+        return Column(
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(child: activeTile),
-                    const SizedBox(width: 8),
-                    Expanded(child: readyTile),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(child: repeatTile),
-                    const SizedBox(width: 8),
-                    Expanded(child: totalTile),
-                  ],
-                ),
+                Expanded(child: activeTile),
+                const SizedBox(width: 8),
+                Expanded(child: readyTile),
               ],
-            );
-          },
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: repeatTile),
+                const SizedBox(width: 8),
+                Expanded(child: totalTile),
+              ],
+            ),
+          ],
         );
       }
 
@@ -504,37 +484,43 @@ class HeatScreen extends GetView<HeatController> {
       if (repeatCount == 0 && activeCount == 0) return const SizedBox.shrink();
 
       final isDark = Theme.of(context).brightness == Brightness.dark;
+      final isMobile = ResponsiveLayout.isMobile(context);
 
       return Container(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(isMobile ? 12 : 16),
         decoration: BoxDecoration(
           color: repeatCount > 0
               ? Colors.red.withValues(alpha: 0.08)
               : Colors.orange.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: repeatCount > 0 ? Colors.red.shade300 : Colors.orange.shade300,
           ),
         ),
         child: Row(
+          crossAxisAlignment: isMobile ? CrossAxisAlignment.start : CrossAxisAlignment.center,
           children: [
             Icon(
               repeatCount > 0 ? PhosphorIconsRegular.warningOctagon : PhosphorIconsRegular.fire,
               color: repeatCount > 0 ? Colors.red.shade700 : Colors.orange.shade700,
-              size: 24,
+              size: isMobile ? 20 : 24,
             ),
-            const SizedBox(width: 14),
+            SizedBox(width: isMobile ? 10 : 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     repeatCount > 0
-                        ? 'High Priority Alert: $repeatCount Cow(s) with 3+ Consecutive Heat Cycles (Repeat Estrus)'
-                        : 'Active Estrus Alert: $activeCount Cow(s) Currently In Standing Heat Ready For Mating',
+                        ? (isMobile
+                            ? 'High Alert: $repeatCount Cow(s) Repeat Heat (3+ Cycles)'
+                            : 'High Priority Alert: $repeatCount Cow(s) with 3+ Consecutive Heat Cycles (Repeat Estrus)')
+                        : (isMobile
+                            ? 'Active Estrus: $activeCount Cow(s) Ready for Mating'
+                            : 'Active Estrus Alert: $activeCount Cow(s) Currently In Standing Heat Ready For Mating'),
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                      fontSize: isMobile ? 12 : 13,
                       color: repeatCount > 0
                           ? (isDark ? Colors.red.shade300 : Colors.red.shade900)
                           : (isDark ? Colors.orange.shade300 : Colors.orange.shade900),
@@ -543,18 +529,54 @@ class HeatScreen extends GetView<HeatController> {
                   const SizedBox(height: 3),
                   Text(
                     repeatCount > 0
-                        ? 'These cows have not conceived after consecutive estrus periods. Schedule immediate veterinary checkup for cystic ovarian disease or uterine infection.'
-                        : 'Standing heat detected. Schedule natural service or artificial insemination within 12-18 hours of first standing observation for optimal conception rate.',
+                        ? (isMobile
+                            ? 'Consecutive heats without conception. Immediate vet checkup advised.'
+                            : 'These cows have not conceived after consecutive estrus periods. Schedule immediate veterinary checkup for cystic ovarian disease or uterine infection.')
+                        : (isMobile
+                            ? 'Standing heat detected. Schedule mating or AI within 12-18 hours.'
+                            : 'Standing heat detected. Schedule natural service or artificial insemination within 12-18 hours of first standing observation for optimal conception rate.'),
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: isMobile ? 11 : 12,
                       color: isDark ? Colors.white70 : Colors.black87,
                     ),
                   ),
+                  if (isMobile && repeatCount > 0) ...[
+                    const SizedBox(height: 8),
+                    InkWell(
+                      onTap: () {
+                        controller.isRepeatFilter.value = true;
+                        controller.fetchHeats();
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: Colors.red.shade400),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(PhosphorIconsRegular.funnel, size: 12, color: Colors.red.shade700),
+                            const SizedBox(width: 4),
+                            Text(
+                              'View Repeat Heats',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.red.shade700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(width: 12),
-            if (repeatCount > 0)
+            if (!isMobile && repeatCount > 0) ...[
+              const SizedBox(width: 12),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.red.shade700,
@@ -567,6 +589,7 @@ class HeatScreen extends GetView<HeatController> {
                 icon: const Icon(PhosphorIconsRegular.funnel, size: 16),
                 label: const Text('View Repeat Heats'),
               ),
+            ],
           ],
         ),
       );
@@ -927,25 +950,35 @@ class HeatScreen extends GetView<HeatController> {
               }),
 
               // Repeat Heat Alert Toggle
-              Obx(
-                () => FilterChip(
+              Obx(() {
+                final isDark = Theme.of(context).brightness == Brightness.dark;
+                final isSelected = controller.isRepeatFilter.value;
+                return FilterChip(
                   avatar: Icon(
                     PhosphorIconsRegular.warningOctagon,
                     size: 16,
-                    color: controller.isRepeatFilter.value ? Colors.white : Colors.red,
+                    color: isSelected ? Colors.white : Colors.red,
                   ),
                   label: const Text('Repeat Alerts (3+)'),
-                  selected: controller.isRepeatFilter.value,
+                  selected: isSelected,
                   selectedColor: Colors.red.shade700,
                   checkmarkColor: Colors.white,
                   labelStyle: TextStyle(
-                    color: controller.isRepeatFilter.value ? Colors.white : null,
+                    color: isSelected
+                        ? Colors.white
+                        : (isDark ? Colors.red.shade300 : Colors.red.shade700),
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
+                  side: BorderSide(
+                    color: isSelected
+                        ? Colors.transparent
+                        : (isDark ? Colors.red.shade900 : Colors.red.shade200),
+                  ),
+                  backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
                   onSelected: (_) => controller.toggleRepeatFilter(),
-                ),
-              ),
+                );
+              }),
 
               // Reset Filters Button
               Obx(() {
@@ -1181,24 +1214,35 @@ class HeatScreen extends GetView<HeatController> {
               }),
             ),
             const SizedBox(width: 8),
-            Obx(
-              () => FilterChip(
+            Obx(() {
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              final isSelected = controller.isRepeatFilter.value;
+              return FilterChip(
                 avatar: Icon(
                   PhosphorIconsRegular.warningOctagon,
                   size: 14,
-                  color: controller.isRepeatFilter.value ? Colors.white : Colors.red,
+                  color: isSelected ? Colors.white : Colors.red,
                 ),
                 label: const Text('Repeat', style: TextStyle(fontSize: 12)),
-                selected: controller.isRepeatFilter.value,
+                selected: isSelected,
                 selectedColor: Colors.red.shade700,
                 checkmarkColor: Colors.white,
                 labelStyle: TextStyle(
-                  color: controller.isRepeatFilter.value ? Colors.white : null,
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark ? Colors.red.shade300 : Colors.red.shade700),
                   fontWeight: FontWeight.w600,
+                  fontSize: 12,
                 ),
+                side: BorderSide(
+                  color: isSelected
+                        ? Colors.transparent
+                        : (isDark ? Colors.red.shade900 : Colors.red.shade200),
+                ),
+                backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
                 onSelected: (_) => controller.toggleRepeatFilter(),
-              ),
-            ),
+              );
+            }),
             Obx(() {
               final hasActive = controller.searchQuery.value.isNotEmpty ||
                   controller.statusFilter.value != 'ALL' ||
@@ -1731,28 +1775,66 @@ class _HoverableHeatMobileCardState extends State<_HoverableHeatMobileCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        heat.cowTagId,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          color: _isHovered ? (isDark ? AppColors.primaryLight : AppColors.primary) : null,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              if (heat.cowCalfName != null && heat.cowCalfName!.trim().isNotEmpty) ...[
+                                TextSpan(
+                                  text: '${heat.cowCalfName} ',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                    color: _isHovered
+                                        ? (isDark ? AppColors.primaryLight : AppColors.primary)
+                                        : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: '(${heat.cowTagId})',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                                  ),
+                                ),
+                              ] else ...[
+                                TextSpan(
+                                  text: heat.cowTagId,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                    color: _isHovered
+                                        ? (isDark ? AppColors.primaryLight : AppColors.primary)
+                                        : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      if (heat.isHighAlert) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(4)),
-                          child: const Text('REPEAT ALERT', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
-                        ),
+                        if (heat.isHighAlert) ...[
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                            decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(4)),
+                            child: const Text(
+                              'REPEAT ALERT',
+                              style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
@@ -1770,33 +1852,49 @@ class _HoverableHeatMobileCardState extends State<_HoverableHeatMobileCard> {
               Text(
                 'Stage: ${heat.heatStage.label} • Intensity: ${heat.intensity.label} • Cycle #${heat.consecutiveHeatCount}',
                 style: const TextStyle(fontSize: 12, color: Colors.grey),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 4),
               Text(
                 'Observed: ${heat.formattedHeatDate} (${heat.heatTime ?? 'Morning'})',
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: widget.onView,
-                    child: const Text('Details'),
-                  ),
-                  if (heat.status != HeatStatus.mated) ...[
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      onPressed: widget.onLogMating,
-                      child: const Text('Record Mating', style: TextStyle(fontSize: 12)),
+                      onPressed: widget.onView,
+                      child: const Text('Details'),
                     ),
+                    if (heat.status != HeatStatus.mated) ...[
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: widget.onLogMating,
+                        child: const Text('Record Mating', style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ],
           ),
@@ -1856,7 +1954,7 @@ class _HoverableMetricTileState extends State<_HoverableMetricTile> {
           transform: Matrix4.translationValues(0, _isHovered ? -4 : 0, 0),
           padding: EdgeInsets.symmetric(
             horizontal: widget.isCompact ? 10 : 18,
-            vertical: widget.isCompact ? 10 : 16,
+            vertical: widget.isCompact ? 8 : 16,
           ),
           decoration: BoxDecoration(
             color: isDark
@@ -1902,7 +2000,7 @@ class _HoverableMetricTileState extends State<_HoverableMetricTile> {
               AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 curve: Curves.easeOutCubic,
-                padding: EdgeInsets.all(widget.isCompact ? 8 : 12),
+                padding: EdgeInsets.all(widget.isCompact ? 7 : 12),
                 decoration: BoxDecoration(
                   color: effectiveColor.withValues(alpha: _isHovered || widget.isSelected ? 0.22 : 0.12),
                   borderRadius: BorderRadius.circular(10),
@@ -1910,7 +2008,7 @@ class _HoverableMetricTileState extends State<_HoverableMetricTile> {
                 child: Icon(
                   widget.icon,
                   color: effectiveColor,
-                  size: widget.isCompact ? 18 : 22,
+                  size: widget.isCompact ? 17 : 22,
                 ),
               ),
               SizedBox(width: widget.isCompact ? 8 : 14),
@@ -1940,7 +2038,7 @@ class _HoverableMetricTileState extends State<_HoverableMetricTile> {
                         color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
                       ),
                     ),
-                    if (widget.subtitle != null) ...[
+                    if (!widget.isCompact && widget.subtitle != null) ...[
                       const SizedBox(height: 2),
                       Text(
                         widget.subtitle!,

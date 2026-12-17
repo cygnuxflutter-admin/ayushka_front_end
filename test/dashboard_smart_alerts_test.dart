@@ -7,10 +7,12 @@ import 'package:ayushka/app/data/services/storage_service.dart';
 import 'package:ayushka/app/modules/dashboard/dashboard_controller.dart';
 import 'package:ayushka/app/modules/dashboard/widgets/dashboard_kpi_strip.dart';
 import 'package:ayushka/app/modules/dashboard/widgets/treatment_alert_card.dart';
+import 'package:ayushka/app/data/models/user_model.dart';
 import 'package:ayushka/app/modules/dashboard/widgets/milk_alert_card.dart';
 import 'package:ayushka/app/modules/dashboard/widgets/medical_alert_card.dart';
 import 'package:ayushka/app/modules/dashboard/widgets/feed_alert_card.dart';
 import 'package:ayushka/app/modules/dashboard/widgets/unassigned_shed_alert_card.dart';
+import 'package:ayushka/app/modules/dashboard/widgets/mobile_dashboard_view.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -161,6 +163,48 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(selectedTab, 1);
+    });
+
+    testWidgets('DashboardKpiStrip renders on desktop without overflow when card with alerts is selected', (tester) async {
+      // Simulate desktop viewport (1200 x 800)
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      int selectedTab = 3; // Feed Stock Low selected
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                return DashboardKpiStrip(
+                  counts: const DashboardAlertCounts(
+                    treatmentDueDoses: 0,
+                    criticalCases: 0,
+                    milkVariances: 2,
+                    lowMedicalStock: 0,
+                    expiringMedicines: 0,
+                    lowFeedStock: 1,
+                    totalAlerts: 4,
+                  ),
+                  selectedTabIndex: selectedTab,
+                  onTabSelected: (index) {
+                    setState(() => selectedTab = index);
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Feed Stock Low'), findsOneWidget);
+      expect(find.text('ACTION REQUIRED'), findsNWidgets(2)); // Milk (2) and Feed (1)
+      expect(find.text('ALL CLEAR'), findsNWidgets(3)); // Treatment (0), Medical (0), Heat (0)
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('TreatmentAlertCard renders correctly and triggers onAdminister', (tester) async {
@@ -337,6 +381,41 @@ void main() {
       expect(find.text('(Lata)'), findsOneWidget);
       expect(find.text('Assign Shed Now'), findsOneWidget);
       expect(find.text('View Cattle Herd'), findsOneWidget);
+    });
+
+    testWidgets('MobileDashboardView strictly omits Barn Sheds master item and displays Inventory & Stock with 2 items', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      Get.reset();
+      await Get.putAsync(() => StorageService().init());
+      Get.put(ApiService());
+      final controller = Get.put(DashboardController());
+      controller.currentUser.value = const UserModel(
+        id: 'u-1',
+        name: 'Super Administrator',
+        email: 'superadmin@ayushka.com',
+        role: 'Super Admin',
+      );
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MobileDashboardView(controller: controller),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Master catalog item "Barn Sheds" must NOT be in mobile dashboard view
+      expect(find.text('Barn Sheds'), findsNothing);
+      expect(find.text('Shed capacity & transfer'), findsNothing);
+
+      // Inventory & Stock section should be present with Feed and Medical Stock
+      expect(find.text('Inventory & Stock'), findsOneWidget);
+      expect(find.text('2 items'), findsOneWidget);
+      expect(find.text('Feed Transactions'), findsOneWidget);
+      expect(find.text('Medical Stock'), findsOneWidget);
     });
   });
 }

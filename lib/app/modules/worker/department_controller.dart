@@ -10,6 +10,7 @@ import '../../core/widgets/custom_text_field.dart';
 import '../../data/models/department_model.dart';
 import '../../data/services/api_service.dart';
 import '../../data/services/gaushala_session_service.dart';
+import 'views/add_department_screen.dart';
 import 'views/edit_department_screen.dart';
 
 /// Controller managing Departments (Master & Filtering).
@@ -216,6 +217,12 @@ class DepartmentController extends GetxController {
 
   /// Open Dialog to Add Department
   void openAddDepartmentDialog(BuildContext context, {VoidCallback? onSuccess}) {
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => AddDepartmentScreen(onSuccess: onSuccess)),
+      );
+      return;
+    }
     final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController();
     final codeController = TextEditingController();

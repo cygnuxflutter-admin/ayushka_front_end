@@ -25,6 +25,28 @@ class StockLedgerView extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = Get.find<MedicalStockController>();
     final dateFormat = DateFormat('dd MMM yyyy, hh:mm a');
+    final isMobile = ResponsiveLayout.isMobile(context);
+
+    if (isMobile) {
+      return NotificationListener<ScrollNotification>(
+        onNotification: (ScrollNotification scrollInfo) {
+          if (scrollInfo.metrics.pixels >= scrollInfo.metrics.maxScrollExtent - 200) {
+            controller.loadMoreMobileLedger();
+          }
+          return false;
+        },
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 80),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildMobileActiveDateFilter(context, controller),
+              _buildMobileTransactionList(context, controller, dateFormat),
+            ],
+          ),
+        ),
+      );
+    }
 
     return NotificationListener<ScrollNotification>(
       onNotification: (ScrollNotification scrollInfo) {
@@ -74,6 +96,175 @@ class StockLedgerView extends StatelessWidget {
     );
   }
 
+  Widget _buildMobileActiveDateFilter(BuildContext context, MedicalStockController controller) {
+    return Obx(() {
+      final start = controller.ledgerStartDate.value;
+      final end = controller.ledgerEndDate.value;
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Transactions (${controller.filteredTransactions.length})',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (start != null || end != null) ...[
+              Flexible(
+                child: InkWell(
+                  onTap: () => showDateFilterBottomSheet(context, controller),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(PhosphorIconsRegular.calendarBlank, size: 14, color: AppColors.primary),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            _formatActiveDateRange(start, end),
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        InkWell(
+                          onTap: () {
+                            controller.ledgerStartDate.value = null;
+                            controller.ledgerEndDate.value = null;
+                            controller.ledgerPage.value = 1;
+                          },
+                          child: const Icon(Icons.close_rounded, size: 14, color: AppColors.primary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ] else ...[
+              InkWell(
+                onTap: () => showDateFilterBottomSheet(context, controller),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.cardDark : const Color(0xFFF1F5F0),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: isDark ? AppColors.borderDark : AppColors.borderLight),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(PhosphorIconsRegular.calendarBlank, size: 14, color: AppColors.textSecondaryLight),
+                      SizedBox(width: 4),
+                      Text(
+                        'Date Filter',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textSecondaryLight),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    });
+  }
+
+  String _formatActiveDateRange(DateTime? start, DateTime? end) {
+    final fmt = DateFormat('dd MMM');
+    if (start != null && end != null) {
+      if (_isSameDay(start, end)) return fmt.format(start);
+      return '${fmt.format(start)} - ${fmt.format(end)}';
+    } else if (start != null) {
+      return 'From ${fmt.format(start)}';
+    } else if (end != null) {
+      return 'To ${fmt.format(end)}';
+    }
+    return '';
+  }
+
+  Widget _buildMobileTransactionList(
+    BuildContext context,
+    MedicalStockController controller,
+    DateFormat dateFormat,
+  ) {
+    return Obx(() {
+      final paginated = controller.mobileTransactions;
+      if (paginated.isEmpty) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 20),
+          child: Center(
+            child: Column(
+              children: [
+                Icon(PhosphorIconsRegular.scroll, size: 54, color: Colors.grey.shade300),
+                const SizedBox(height: 14),
+                const Text(
+                  'No transactions found',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimaryLight),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Try clearing or selecting a different date range.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
+                ),
+                if (controller.ledgerStartDate.value != null || controller.ledgerEndDate.value != null) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      controller.ledgerStartDate.value = null;
+                      controller.ledgerEndDate.value = null;
+                      controller.ledgerPage.value = 1;
+                    },
+                    icon: const Icon(Icons.clear_all_rounded, size: 16),
+                    label: const Text('Reset Date Filter'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: paginated.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              final txn = paginated[index];
+              return _buildMobileTransactionCard(context, txn, dateFormat);
+            },
+          ),
+          MobileListBottomLoader(
+            hasMore: controller.hasMoreMobileLedger,
+            totalCount: controller.filteredTransactions.length,
+          ),
+        ],
+      );
+    });
+  }
+
   Widget _buildHeader(BuildContext context, MedicalStockController controller) {
     return Container(
       padding: const EdgeInsets.all(20),
@@ -105,12 +296,9 @@ class StockLedgerView extends StatelessWidget {
                     color: AppColors.textPrimaryLight,
                   ),
                 ),
-                const SizedBox(height: 3),
-                Obx(
-                  () => Text(
-                    'Immutable audit trail of purchases, treatments, and batch deductions in ${controller.activeGaushalaName}',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
-                  ),
+                Text(
+                  'Immutable audit trail of purchases, treatments, and batch deductions in ${controller.activeGaushalaName}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
                 ),
               ],
             ),
@@ -980,4 +1168,374 @@ class _HoverableLedgerTableRowState extends State<_HoverableLedgerTableRow> {
       ),
     );
   }
+}
+
+/// Mobile Bottom Sheet for Filtering Ledger by Date Only
+void showDateFilterBottomSheet(BuildContext context, MedicalStockController controller) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final filterDateFormat = DateFormat('dd MMM yyyy');
+
+  DateTime? tempStartDate = controller.ledgerStartDate.value;
+  DateTime? tempEndDate = controller.ledgerEndDate.value;
+
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (context, setState) {
+          return Container(
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.surfaceDark : Colors.white,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Handle
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white24 : Colors.black12,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Header
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            PhosphorIconsRegular.calendarBlank,
+                            color: AppColors.primary,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Filter by Date',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                                ),
+                              ),
+                              Text(
+                                'Select transaction date range',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Quick Preset Chips
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _buildDatePresetChip(
+                          label: 'Today',
+                          isSelected: _isSameDay(tempStartDate, DateTime.now()) &&
+                              _isSameDay(tempEndDate, DateTime.now()),
+                          onTap: () {
+                            final now = DateTime.now();
+                            setState(() {
+                              tempStartDate = DateTime(now.year, now.month, now.day);
+                              tempEndDate = DateTime(now.year, now.month, now.day, 23, 59, 59);
+                            });
+                          },
+                          isDark: isDark,
+                        ),
+                        _buildDatePresetChip(
+                          label: 'Last 7 Days',
+                          isSelected: tempStartDate != null &&
+                              tempEndDate != null &&
+                              _isSameDay(tempEndDate, DateTime.now()) &&
+                              DateTime.now().difference(tempStartDate!).inDays >= 6 &&
+                              DateTime.now().difference(tempStartDate!).inDays <= 8,
+                          onTap: () {
+                            final now = DateTime.now();
+                            setState(() {
+                              tempStartDate = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 7));
+                              tempEndDate = DateTime(now.year, now.month, now.day, 23, 59, 59);
+                            });
+                          },
+                          isDark: isDark,
+                        ),
+                        _buildDatePresetChip(
+                          label: 'This Month',
+                          isSelected: tempStartDate != null &&
+                              tempStartDate!.day == 1 &&
+                              tempStartDate!.month == DateTime.now().month &&
+                              tempStartDate!.year == DateTime.now().year,
+                          onTap: () {
+                            final now = DateTime.now();
+                            setState(() {
+                              tempStartDate = DateTime(now.year, now.month, 1);
+                              tempEndDate = DateTime(now.year, now.month, now.day, 23, 59, 59);
+                            });
+                          },
+                          isDark: isDark,
+                        ),
+                        _buildDatePresetChip(
+                          label: 'All Time',
+                          isSelected: tempStartDate == null && tempEndDate == null,
+                          onTap: () {
+                            setState(() {
+                              tempStartDate = null;
+                              tempEndDate = null;
+                            });
+                          },
+                          isDark: isDark,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Date Selectors: From Date and To Date
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildDateBox(
+                            label: 'From Date',
+                            value: tempStartDate != null ? filterDateFormat.format(tempStartDate!) : null,
+                            isDark: isDark,
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: tempStartDate ?? DateTime.now().subtract(const Duration(days: 30)),
+                                firstDate: DateTime(2020),
+                                lastDate: tempEndDate ?? DateTime.now(),
+                              );
+                              if (picked != null) {
+                                setState(() {
+                                  tempStartDate = picked;
+                                  if (tempEndDate != null && tempEndDate!.isBefore(tempStartDate!)) {
+                                    tempEndDate = DateTime(picked.year, picked.month, picked.day, 23, 59, 59);
+                                  }
+                                });
+                              }
+                            },
+                            onClear: tempStartDate != null
+                                ? () => setState(() => tempStartDate = null)
+                                : null,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _buildDateBox(
+                            label: 'To Date',
+                            value: tempEndDate != null ? filterDateFormat.format(tempEndDate!) : null,
+                            isDark: isDark,
+                            onTap: () async {
+                              final picked = await showDatePicker(
+                                context: context,
+                                initialDate: tempEndDate ?? DateTime.now(),
+                                firstDate: tempStartDate ?? DateTime(2020),
+                                lastDate: DateTime.now(),
+                              );
+                              if (picked != null) {
+                                setState(() {
+                                  tempEndDate = DateTime(picked.year, picked.month, picked.day, 23, 59, 59);
+                                });
+                              }
+                            },
+                            onClear: tempEndDate != null
+                                ? () => setState(() => tempEndDate = null)
+                                : null,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Actions: Reset & Apply
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              side: BorderSide(
+                                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                              ),
+                            ),
+                            onPressed: () {
+                              controller.ledgerStartDate.value = null;
+                              controller.ledgerEndDate.value = null;
+                              controller.ledgerPage.value = 1;
+                              Navigator.of(ctx).pop();
+                            },
+                            child: const Text('Reset', style: TextStyle(fontWeight: FontWeight.w600)),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: () {
+                              controller.ledgerStartDate.value = tempStartDate;
+                              controller.ledgerEndDate.value = tempEndDate;
+                              controller.ledgerPage.value = 1;
+                              Navigator.of(ctx).pop();
+                            },
+                            child: const Text('Apply Filter', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
+Widget _buildDateBox({
+  required String label,
+  required String? value,
+  required bool isDark,
+  required VoidCallback onTap,
+  VoidCallback? onClear,
+}) {
+  return InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(10),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.cardDark : const Color(0xFFF9FAF7),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: value != null ? AppColors.primary : (isDark ? AppColors.borderDark : AppColors.borderLight),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(
+                PhosphorIconsRegular.calendarBlank,
+                size: 16,
+                color: value != null ? AppColors.primary : AppColors.textMutedLight,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  value ?? 'Select date',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: value != null ? FontWeight.bold : FontWeight.normal,
+                    color: value != null
+                        ? (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight)
+                        : AppColors.textMutedLight,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (onClear != null)
+                GestureDetector(
+                  onTap: onClear,
+                  child: const Padding(
+                    padding: EdgeInsets.only(left: 4),
+                    child: Icon(Icons.close, size: 14, color: AppColors.textMutedLight),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Widget _buildDatePresetChip({
+  required String label,
+  required bool isSelected,
+  required VoidCallback onTap,
+  required bool isDark,
+}) {
+  return InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(20),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? AppColors.primary
+            : (isDark ? AppColors.cardDark : const Color(0xFFF1F5F0)),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isSelected
+              ? AppColors.primary
+              : (isDark ? AppColors.borderDark : AppColors.borderLight),
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+          color: isSelected
+              ? Colors.white
+              : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+        ),
+      ),
+    ),
+  );
+}
+
+bool _isSameDay(DateTime? a, DateTime? b) {
+  if (a == null || b == null) return false;
+  return a.year == b.year && a.month == b.month && a.day == b.day;
 }

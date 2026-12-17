@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import '../../core/utils/file_download_helper.dart';
+import '../../core/utils/responsive_layout.dart';
 import '../../core/values/app_colors.dart';
 import '../../core/values/app_constants.dart';
 import '../../core/widgets/custom_button.dart';
@@ -21,9 +23,72 @@ import '../../core/values/permission_constants.dart';
 import '../../data/services/permission_service.dart';
 import '../../routes/app_routes.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'models/cow_table_column.dart';
+import 'widgets/excel_export_preview_dialog.dart';
 import 'widgets/excel_import_dialog.dart';
 import 'widgets/shed_transfer_dialog.dart';
 import 'widgets/shed_transfer_history_dialog.dart';
+
+/// Column sorting fields for Herd & Cattle module
+enum CowSortField {
+  defaultOrder,
+  tagId,
+  alias,
+  gender,
+  breed,
+  type,
+  gaushala,
+  shed,
+  status,
+}
+
+/// Targeted row hover manager for high-performance desktop data tables.
+/// Instead of triggering broad reactive rebuilds across hundreds of rows,
+/// only the unhovered row and newly hovered row notify their listeners.
+class RowHoverManager {
+  int _currentHovered = -1;
+  final Map<int, ValueNotifier<bool>> _notifiers = {};
+
+  ValueNotifier<bool> notifierFor(int index) {
+    return _notifiers.putIfAbsent(index, () => ValueNotifier<bool>(_currentHovered == index));
+  }
+
+  void onRowHover(int index) {
+    if (_currentHovered == index) return;
+    final prev = _currentHovered;
+    _currentHovered = index;
+    if (prev != -1 && _notifiers.containsKey(prev)) {
+      _notifiers[prev]!.value = false;
+    }
+    if (_currentHovered != -1) {
+      notifierFor(_currentHovered).value = true;
+    }
+  }
+
+  void onRowExit(int index) {
+    if (_currentHovered == index) {
+      if (_notifiers.containsKey(index)) {
+        _notifiers[index]!.value = false;
+      }
+      _currentHovered = -1;
+    }
+  }
+
+  void clear() {
+    _currentHovered = -1;
+    for (final notifier in _notifiers.values) {
+      notifier.value = false;
+    }
+    _notifiers.clear();
+  }
+
+  void dispose() {
+    for (final notifier in _notifiers.values) {
+      notifier.dispose();
+    }
+    _notifiers.clear();
+  }
+}
 
 /// Controller managing Herd & Cattle (Cow List) state, operations, and navigation.
 class CowController extends GetxController {
@@ -70,7 +135,7 @@ class CowController extends GetxController {
 
   final Rxn<UserModel> currentUser = Rxn<UserModel>();
   final RxBool isSidebarCollapsed = false.obs;
-  final RxBool isLoading = false.obs;
+  final RxBool isLoading = true.obs;
   final RxBool isRefreshing = false.obs;
   final RxBool isDeleting = false.obs;
   final RxBool isLoadingGaushalas = false.obs;
@@ -86,6 +151,21 @@ class CowController extends GetxController {
   final RxString downloadStatusMessage = ''.obs;
   final RxBool showDownloadBanner = false.obs;
   final RxBool isDownloadSuccess = false.obs;
+
+  // Cattle Report Export State
+  final RxBool isExportingExcel = false.obs;
+  final RxDouble exportProgress = 0.0.obs;
+  final RxInt exportDownloadedBytes = 0.obs;
+  final RxInt exportTotalBytes = 0.obs;
+  final RxString exportStatusMessage = ''.obs;
+  final RxBool isExportSuccess = false.obs;
+  final RxnString exportError = RxnString();
+  final RxString exportedFileName = ''.obs;
+  final RxInt exportedFileSize = 0.obs;
+
+  // Generalized Banner Title & File Name
+  final RxString downloadBannerTitle = 'Downloading Template'.obs;
+  final RxString downloadBannerFileName = 'cow_import_template.xlsx'.obs;
 
   // Excel Import / Upload State
   final RxBool isUploadingExcel = false.obs;
@@ -107,16 +187,263 @@ class CowController extends GetxController {
   // Filters
   final Rxn<String> selectedGaushalaId = Rxn<String>();
   final RxString selectedGenderFilter = 'all'.obs; // 'all' | 'female' | 'male'
+  final RxString selectedQuickStatusFilter = 'all'.obs; // 'all' | 'active' | 'milking' | 'pregnant' | 'dry' | 'heifer' | 'inactive' | 'deleted' | 'died'
   final RxString searchQuery = ''.obs;
   final TextEditingController searchController = TextEditingController();
+
+  // Extended filter dropdowns matching Cattle Registry View
+  final RxString selectedStatusFilter = 'all'.obs; // 'all' | 'active' | 'inactive' | 'died' | 'deleted'
+  final RxString selectedTypeFilter = 'all'.obs;
+  final RxString selectedBreedFilter = 'all'.obs;
+  final RxString selectedShedFilter = 'all'.obs;
+  final RxString selectedMilkingFilter = 'all'.obs; // 'all' | 'milking' | 'dry'
+  final RxString selectedPregnancyFilter = 'all'.obs; // 'all' | 'pregnant' | 'open'
+
+  // Visible table columns (24 columns)
+  final RxSet<CowTableColumn> visibleTableColumns = <CowTableColumn>{...CowTableColumn.values}.obs;
+
+  void toggleTableColumn(CowTableColumn col) {
+    if (visibleTableColumns.contains(col)) {
+      if (visibleTableColumns.length > 1) {
+        visibleTableColumns.remove(col);
+      }
+    } else {
+      visibleTableColumns.add(col);
+    }
+  }
+
+  void resetTableColumns() {
+    visibleTableColumns.assignAll(CowTableColumn.values);
+  }
+
+  // Active table sort column (supports all 24 columns)
+  final Rx<CowTableColumn?> activeTableSortColumn = Rx<CowTableColumn?>(null);
+  final RxBool isTableSortAscending = true.obs;
+
+  void sortTableBy(CowTableColumn col) {
+    if (activeTableSortColumn.value == col) {
+      isTableSortAscending.value = !isTableSortAscending.value;
+    } else {
+      activeTableSortColumn.value = col;
+      isTableSortAscending.value = true;
+    }
+  }
+
+  List<String> get availableBreeds {
+    final set = cows
+        .map((c) => c.breed?.breedName.trim() ?? '')
+        .where((b) => b.isNotEmpty)
+        .toSet()
+        .toList();
+    set.sort();
+    return set;
+  }
+
+  List<String> get availableTypes {
+    final set = cows
+        .map((c) => c.cowType?.typeName.trim() ?? '')
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .toList();
+    set.sort();
+    return set;
+  }
+
+  List<String> get availableSheds {
+    final set = cows
+        .map((c) => c.columnShed.trim())
+        .where((s) => s.isNotEmpty && s != '—')
+        .toSet()
+        .toList();
+    set.sort();
+    return set;
+  }
+
+  /// Total registered cattle in this gaushala station (including active, inactive, deleted)
+  int get countAll => cows.length;
+
+  /// Total living, registered cattle (excluding deleted and deceased records)
+  int get countTotalCattle => cows.where((c) => !c.isDeleted && !c.isDelete && !c.isDead && !c.isDied).length;
+
+  /// Total active registered cattle
+  int get countActive => cows.where((c) => !c.isDeleted && !c.isDelete && !c.isDead && !c.isDied && c.isActive).length;
+
+  /// Total inactive living cattle (alive but deactivated by user)
+  int get countInactive => cows.where((c) => !c.isDeleted && !c.isDelete && !c.isDead && !c.isDied && !c.isActive).length;
+
+  /// Total female cattle records
+  int get countFemale => cows.where((c) => c.isFemale).length;
+  int get countActiveFemale => cows.where((c) => c.isFemale && !c.isDeleted && !c.isDelete && !c.isDead && !c.isDied && c.isActive).length;
+  int get countDeletedFemale => cows.where((c) => c.isFemale && (c.isDeleted || c.isDelete)).length;
+
+  /// Total male cattle records
+  int get countMale => cows.where((c) => !c.isFemale).length;
+  int get countActiveMale => cows.where((c) => !c.isFemale && !c.isDeleted && !c.isDelete && !c.isDead && !c.isDied && c.isActive).length;
+  int get countDeletedMale => cows.where((c) => !c.isFemale && (c.isDeleted || c.isDelete)).length;
+
+  /// Total deleted cattle records
+  int get countDeleted => cows.where((c) => c.isDeleted || c.isDelete).length;
+
+  /// Total deceased/died cattle records
+  int get countDied => cows.where((c) => !c.isDeleted && !c.isDelete && (c.isDead || c.isDied)).length;
+
+  /// Milking cows
+  int get countMilking => cows.where((c) => (c.cowType?.typeName.toLowerCase().contains('milk') ?? false) || (c.cowType?.typeName.toLowerCase().contains('lact') ?? false)).length;
+
+  /// Pregnant cows
+  int get countPregnant => cows.where((c) => c.cowType?.typeName.toLowerCase().contains('preg') ?? false).length;
+
+  /// Dry cows
+  int get countDry => cows.where((c) => c.cowType?.typeName.toLowerCase().contains('dry') ?? false).length;
+
+  /// Heifer/calf
+  int get countHeifer => cows.where((c) => (c.cowType?.typeName.toLowerCase().contains('heifer') ?? false) || (c.cowType?.typeName.toLowerCase().contains('calf') ?? false)).length;
+
+  void setQuickStatusFilter(String filter) {
+    if (selectedQuickStatusFilter.value == filter) return;
+    selectedQuickStatusFilter.value = filter;
+    currentPage.value = 1;
+    mobileLimit.value = 10;
+  }
+
+  // Sorting states
+  final Rx<CowSortField> sortField = CowSortField.defaultOrder.obs;
+  final RxBool isSortAscending = true.obs;
+
+  void toggleSort(CowSortField field) {
+    if (sortField.value == field) {
+      isSortAscending.value = !isSortAscending.value;
+    } else {
+      sortField.value = field;
+      isSortAscending.value = true;
+    }
+  }
+
+  void setSort(CowSortField field, {required bool ascending}) {
+    sortField.value = field;
+    isSortAscending.value = ascending;
+  }
+
+  void resetSort() {
+    sortField.value = CowSortField.defaultOrder;
+    isSortAscending.value = true;
+  }
+
+  String get currentSortLabel {
+    final isAsc = isSortAscending.value;
+    switch (sortField.value) {
+      case CowSortField.tagId:
+        return isAsc ? 'Tag ID: Low → High' : 'Tag ID: High → Low';
+      case CowSortField.alias:
+        return isAsc ? 'Alias: A → Z' : 'Alias: Z → A';
+      case CowSortField.gender:
+        return isAsc ? 'Gender: Female First' : 'Gender: Male First';
+      case CowSortField.breed:
+        return isAsc ? 'Breed: A → Z' : 'Breed: Z → A';
+      case CowSortField.type:
+        return isAsc ? 'Type: A → Z' : 'Type: Z → A';
+      case CowSortField.gaushala:
+        return isAsc ? 'Gaushala: A → Z' : 'Gaushala: Z → A';
+      case CowSortField.shed:
+        return isAsc ? 'Shed: Low → High' : 'Shed: High → Low';
+      case CowSortField.status:
+        return isAsc ? 'Status: Active First' : 'Status: InActive First';
+      case CowSortField.defaultOrder:
+        return 'Sort: Default';
+    }
+  }
+
+  String get currentSortKey {
+    switch (sortField.value) {
+      case CowSortField.tagId:
+        return isSortAscending.value ? 'tag_asc' : 'tag_desc';
+      case CowSortField.alias:
+        return isSortAscending.value ? 'alias_asc' : 'alias_desc';
+      case CowSortField.gender:
+        return isSortAscending.value ? 'gender_asc' : 'gender_desc';
+      case CowSortField.breed:
+        return isSortAscending.value ? 'breed_asc' : 'breed_desc';
+      case CowSortField.type:
+        return isSortAscending.value ? 'type_asc' : 'type_desc';
+      case CowSortField.gaushala:
+        return isSortAscending.value ? 'gaushala_asc' : 'gaushala_desc';
+      case CowSortField.shed:
+        return isSortAscending.value ? 'shed_asc' : 'shed_desc';
+      case CowSortField.status:
+        return isSortAscending.value ? 'status_asc' : 'status_desc';
+      case CowSortField.defaultOrder:
+        return 'default';
+    }
+  }
+
+  void applySortByKey(String key) {
+    switch (key) {
+      case 'tag_asc':
+        setSort(CowSortField.tagId, ascending: true);
+        break;
+      case 'tag_desc':
+        setSort(CowSortField.tagId, ascending: false);
+        break;
+      case 'alias_asc':
+        setSort(CowSortField.alias, ascending: true);
+        break;
+      case 'alias_desc':
+        setSort(CowSortField.alias, ascending: false);
+        break;
+      case 'gender_asc':
+        setSort(CowSortField.gender, ascending: true);
+        break;
+      case 'gender_desc':
+        setSort(CowSortField.gender, ascending: false);
+        break;
+      case 'breed_asc':
+        setSort(CowSortField.breed, ascending: true);
+        break;
+      case 'breed_desc':
+        setSort(CowSortField.breed, ascending: false);
+        break;
+      case 'type_asc':
+        setSort(CowSortField.type, ascending: true);
+        break;
+      case 'type_desc':
+        setSort(CowSortField.type, ascending: false);
+        break;
+      case 'gaushala_asc':
+        setSort(CowSortField.gaushala, ascending: true);
+        break;
+      case 'gaushala_desc':
+        setSort(CowSortField.gaushala, ascending: false);
+        break;
+      case 'shed_asc':
+        setSort(CowSortField.shed, ascending: true);
+        break;
+      case 'shed_desc':
+        setSort(CowSortField.shed, ascending: false);
+        break;
+      case 'status_asc':
+        setSort(CowSortField.status, ascending: true);
+        break;
+      case 'status_desc':
+        setSort(CowSortField.status, ascending: false);
+        break;
+      case 'default':
+      default:
+        resetSort();
+        break;
+    }
+  }
 
   // Pagination states
   final RxInt currentPage = 1.obs;
   final RxInt rowsPerPage = 5.obs;
-  final RxInt mobileLimit = 10.obs;
+  final RxInt hoveredTableRowIndex = (-1).obs;
+  final RowHoverManager hoverManager = RowHoverManager();
+  final RxBool isChangingPageSize = false.obs;
+  Timer? _pageSizeTimer;
+  final RxInt mobileLimit = 50.obs;
 
-  List<CowModel> get mobileCows => filteredCows.take(mobileLimit.value).toList();
-  bool get hasMoreMobile => mobileLimit.value < filteredCows.length;
+  List<CowModel> get mobileCows => sortedFilteredCows.take(mobileLimit.value).toList();
+  bool get hasMoreMobile => mobileLimit.value < sortedFilteredCows.length;
 
   void loadMoreMobile() {
     if (hasMoreMobile) {
@@ -160,11 +487,22 @@ class CowController extends GetxController {
       }
     });
 
+    // Synchronously hydrate from cache immediately on startup for zero-lag display
+    if (_cachedCows.isNotEmpty) {
+      cows.assignAll(_cachedCows);
+      counts.value = _cachedCounts;
+      isLoading.value = false;
+    } else {
+      isLoading.value = true;
+    }
+
     _initData();
   }
 
   @override
   void onClose() {
+    _pageSizeTimer?.cancel();
+    hoverManager.dispose();
     searchController.dispose();
     super.onClose();
   }
@@ -187,12 +525,15 @@ class CowController extends GetxController {
 
   /// Initial load: fetch gaushalas, set initial gaushala based on user/admin, then fetch cows.
   Future<void> _initData() async {
+    if (cows.isEmpty) {
+      isLoading.value = true;
+    }
     await _gaushalaService.initSession(user: currentUser.value);
 
     final targetGaushalaId = _gaushalaService.selectedGaushalaId;
     selectedGaushalaId.value = targetGaushalaId;
 
-    if (_cachedCows.isNotEmpty && _cachedGaushalaId == targetGaushalaId) {
+    if (_cachedCows.isNotEmpty && _cachedGaushalaId == targetGaushalaId && cows.isEmpty) {
       cows.assignAll(_cachedCows);
       counts.value = _cachedCounts;
     }
@@ -299,6 +640,8 @@ class CowController extends GetxController {
     downloadProgress.value = 0.0;
     downloadedBytes.value = 0;
     totalDownloadBytes.value = 0;
+    downloadBannerTitle.value = 'Downloading Template';
+    downloadBannerFileName.value = 'cow_import_template.xlsx';
     downloadStatusMessage.value = 'Preparing template download...';
     showDownloadBanner.value = true;
     isDownloadSuccess.value = false;
@@ -327,6 +670,7 @@ class CowController extends GetxController {
 
       downloadProgress.value = 1.0;
       isDownloadSuccess.value = true;
+      downloadBannerTitle.value = 'Template Downloaded';
       downloadStatusMessage.value =
           'Downloaded ${formatBytes(bytes.length)} successfully ($fileName)';
 
@@ -337,7 +681,7 @@ class CowController extends GetxController {
 
       // Automatically hide download notification after 4 seconds
       Future.delayed(const Duration(seconds: 4), () {
-        if (showDownloadBanner.value) {
+        if (showDownloadBanner.value && !isDownloadingTemplate.value && !isExportingExcel.value) {
           showDownloadBanner.value = false;
         }
       });
@@ -349,6 +693,116 @@ class CowController extends GetxController {
       );
     } finally {
       isDownloadingTemplate.value = false;
+    }
+  }
+
+  /// Displays the interactive Excel preview & export dialog
+  void openExcelExportDialog(BuildContext context) {
+    ExcelExportPreviewDialog.show(
+      context: context,
+      controller: this,
+    );
+  }
+
+  /// Exports cattle records to Excel spreadsheet (.xlsx) via GET /cows/export-excel
+  /// with live progress streaming, byte counter, percentage calculation, and automated file saving.
+  Future<void> executeExportExcel() async {
+    if (isExportingExcel.value) return;
+
+    isExportingExcel.value = true;
+    exportProgress.value = 0.0;
+    exportDownloadedBytes.value = 0;
+    exportTotalBytes.value = 0;
+    exportStatusMessage.value = 'Connecting to export cattle records...';
+    isExportSuccess.value = false;
+    exportError.value = null;
+    exportedFileName.value = '';
+    exportedFileSize.value = 0;
+
+    // Corner floating banner sync
+    downloadBannerTitle.value = 'Exporting Cattle Report';
+    downloadBannerFileName.value = 'cattle_report.xlsx';
+    downloadProgress.value = 0.0;
+    downloadedBytes.value = 0;
+    totalDownloadBytes.value = 0;
+    downloadStatusMessage.value = 'Preparing cattle report...';
+    showDownloadBanner.value = true;
+    isDownloadSuccess.value = false;
+
+    try {
+      final effectiveGaushalaId = selectedGaushalaId.value ?? _gaushalaService.selectedGaushalaId;
+      final effectiveGender = selectedGenderFilter.value != 'all' ? selectedGenderFilter.value : null;
+
+      final result = await _apiService.exportCowsExcel(
+        gaushalaId: effectiveGaushalaId.isNotEmpty ? effectiveGaushalaId : null,
+        gender: effectiveGender,
+        onReceiveProgress: (received, total) {
+          exportDownloadedBytes.value = received;
+          downloadedBytes.value = received;
+
+          if (total > 0) {
+            exportTotalBytes.value = total;
+            totalDownloadBytes.value = total;
+            final progress = (received / total).clamp(0.0, 1.0);
+            exportProgress.value = progress;
+            downloadProgress.value = progress;
+            final pct = (progress * 100).toInt();
+            final msg = 'Downloading: ${formatBytes(received)} / ${formatBytes(total)} ($pct%)';
+            exportStatusMessage.value = msg;
+            downloadStatusMessage.value = msg;
+          } else {
+            final msg = 'Downloading: ${formatBytes(received)}';
+            exportStatusMessage.value = msg;
+            downloadStatusMessage.value = msg;
+            if (exportProgress.value < 0.9) {
+              exportProgress.value += 0.05;
+              downloadProgress.value = exportProgress.value;
+            }
+          }
+        },
+      );
+
+      final fileName = result.fileName;
+      final bytes = result.bytes;
+
+      // Platform-safe save/download to client filesystem
+      await FileDownloadHelper.download(
+        bytes: bytes,
+        fileName: fileName,
+      );
+
+      exportProgress.value = 1.0;
+      downloadProgress.value = 1.0;
+      isExportSuccess.value = true;
+      isDownloadSuccess.value = true;
+      exportedFileName.value = fileName;
+      downloadBannerFileName.value = fileName;
+      exportedFileSize.value = bytes.length;
+      final successMsg = 'Exported ${formatBytes(bytes.length)} successfully ($fileName)';
+      exportStatusMessage.value = successMsg;
+      downloadStatusMessage.value = successMsg;
+      downloadBannerTitle.value = 'Report Downloaded';
+
+      CustomSnackbar.showSuccess(
+        title: 'Export Complete',
+        message: 'Saved $fileName (${formatBytes(bytes.length)})',
+      );
+
+      // Auto-hide the floating corner banner after 4 seconds
+      Future.delayed(const Duration(seconds: 4), () {
+        if (showDownloadBanner.value && !isDownloadingTemplate.value && !isExportingExcel.value) {
+          showDownloadBanner.value = false;
+        }
+      });
+    } catch (e) {
+      exportError.value = e.toString();
+      showDownloadBanner.value = false;
+      CustomSnackbar.showError(
+        title: 'Export Failed',
+        message: 'Could not export cattle report: ${e.toString()}',
+      );
+    } finally {
+      isExportingExcel.value = false;
     }
   }
 
@@ -511,13 +965,25 @@ class CowController extends GetxController {
     searchQuery.value = '';
   }
 
-  /// Clear text search, reset gender filter, and restore gaushala filter to main AppBar gaushala
+  /// Clear text search, reset gender filter, restore gaushala filter to main AppBar gaushala, and reset sort
   void clearFilters() {
     searchController.clear();
     searchQuery.value = '';
     if (selectedGenderFilter.value != 'all') {
       selectedGenderFilter.value = 'all';
     }
+    if (selectedQuickStatusFilter.value != 'all') {
+      selectedQuickStatusFilter.value = 'all';
+    }
+    selectedStatusFilter.value = 'all';
+    selectedTypeFilter.value = 'all';
+    selectedBreedFilter.value = 'all';
+    selectedShedFilter.value = 'all';
+    selectedMilkingFilter.value = 'all';
+    selectedPregnancyFilter.value = 'all';
+    activeTableSortColumn.value = null;
+    resetSort();
+    currentPage.value = 1;
     final globalGId = _gaushalaService.selectedGaushalaId;
     if (globalGId.isNotEmpty && selectedGaushalaId.value != globalGId) {
       selectedGaushalaId.value = globalGId;
@@ -535,11 +1001,80 @@ class CowController extends GetxController {
   List<CowModel> get filteredCows {
     final query = searchQuery.value.trim().toLowerCase();
     final gender = selectedGenderFilter.value;
+    final quickFilter = selectedQuickStatusFilter.value;
+
+    final statusFilter = selectedStatusFilter.value;
+    final typeFilter = selectedTypeFilter.value;
+    final breedFilter = selectedBreedFilter.value;
+    final shedFilter = selectedShedFilter.value;
+    final milkingFilter = selectedMilkingFilter.value;
+    final pregnancyFilter = selectedPregnancyFilter.value;
 
     return cows.where((c) {
-      // 1. Gender filter fallback (if backend didn't filter or for quick toggle)
+      // 1. Gender filter fallback
       if (gender == 'female' && !c.isFemale) return false;
       if (gender == 'male' && c.isFemale) return false;
+
+      final isCowDeleted = c.isDeleted || c.isDelete;
+      final isCowDied = !isCowDeleted && (c.isDead || c.isDied);
+      final isCowInactive = !isCowDeleted && !isCowDied && !c.isActive;
+      final isCowActive = !isCowDeleted && !isCowDied && c.isActive;
+
+      // Status dropdown filter (Image 1)
+      if (statusFilter != 'all') {
+        if (statusFilter == 'active' && !isCowActive) return false;
+        if (statusFilter == 'inactive' && !isCowInactive) return false;
+        if (statusFilter == 'died' && !isCowDied) return false;
+        if (statusFilter == 'deleted' && !isCowDeleted) return false;
+      }
+
+      // Type dropdown filter
+      if (typeFilter != 'all' && (c.cowType?.typeName.trim().toLowerCase() != typeFilter.trim().toLowerCase())) {
+        return false;
+      }
+
+      // Breed dropdown filter
+      if (breedFilter != 'all' && (c.breed?.breedName.trim().toLowerCase() != breedFilter.trim().toLowerCase())) {
+        return false;
+      }
+
+      // Shed dropdown filter
+      if (shedFilter != 'all' && (c.columnShed.trim().toLowerCase() != shedFilter.trim().toLowerCase())) {
+        return false;
+      }
+
+      // Milking dropdown filter
+      if (milkingFilter != 'all' && (c.columnMilking.trim().toLowerCase() != milkingFilter.trim().toLowerCase())) {
+        return false;
+      }
+
+      // Pregnancy dropdown filter
+      if (pregnancyFilter != 'all' && (c.columnPregnant.trim().toLowerCase() != pregnancyFilter.trim().toLowerCase())) {
+        return false;
+      }
+
+      // 1.5. 1-Tap Quick status chip filter
+      if (quickFilter == 'active' && !isCowActive) return false;
+      if (quickFilter == 'inactive' && !isCowInactive) return false;
+      if (quickFilter == 'deleted' && !isCowDeleted) return false;
+      if (quickFilter == 'died' && !isCowDied) return false;
+
+      if (quickFilter == 'milking') {
+        final t = c.cowType?.typeName.toLowerCase() ?? '';
+        if (!t.contains('milk') && !t.contains('lact')) return false;
+      }
+      if (quickFilter == 'pregnant') {
+        final t = c.cowType?.typeName.toLowerCase() ?? '';
+        if (!t.contains('preg')) return false;
+      }
+      if (quickFilter == 'dry') {
+        final t = c.cowType?.typeName.toLowerCase() ?? '';
+        if (!t.contains('dry')) return false;
+      }
+      if (quickFilter == 'heifer') {
+        final t = c.cowType?.typeName.toLowerCase() ?? '';
+        if (!t.contains('heifer') && !t.contains('calf')) return false;
+      }
 
       // 2. Search query filter
       if (query.isEmpty) return true;
@@ -547,13 +1082,9 @@ class CowController extends GetxController {
       final calfMatch = c.calfName?.toLowerCase().contains(query) ?? false;
       final breedMatch = c.breed?.breedName.toLowerCase().contains(query) ?? false;
       final typeMatch = c.cowType?.typeName.toLowerCase().contains(query) ?? false;
-      final shedNameMatch = c.shed?.shedName.toLowerCase().contains(query) ?? false;
-      final shedNoMatch = c.shed?.shedNumber.toLowerCase().contains(query) ?? false;
-      final remarkMatch = c.remark?.toLowerCase().contains(query) ?? false;
-      final isCowDeleted = c.isDeleted || c.isDelete;
-      final isCowDied = !isCowDeleted && (c.isDead || c.isDied);
-      final isCowInactive = !isCowDeleted && !isCowDied && !c.isActive;
-      final isCowActive = !isCowDeleted && !isCowDied && c.isActive;
+      final gaushalaMatch = c.gaushala?.gaushalaName.toLowerCase().contains(query) ?? false;
+      final shedMatch = c.columnShed.toLowerCase().contains(query);
+      final notesMatch = c.columnNotes.toLowerCase().contains(query);
 
       final statusMatch = (query == 'active' && isCowActive) ||
           ((query == 'inactive' || query == 'in_active') && isCowInactive) ||
@@ -564,43 +1095,176 @@ class CowController extends GetxController {
           calfMatch ||
           breedMatch ||
           typeMatch ||
-          shedNameMatch ||
-          shedNoMatch ||
-          remarkMatch ||
+          gaushalaMatch ||
+          shedMatch ||
+          notesMatch ||
           statusMatch;
     }).toList();
   }
 
-  List<CowModel> get paginatedCows {
-    final list = filteredCows;
-    final int start = (currentPage.value - 1) * rowsPerPage.value;
-    if (start >= list.length) {
-      if (list.isNotEmpty && currentPage.value > 1) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final maxPage = (list.length / rowsPerPage.value).ceil().clamp(1, 999999);
-          if (currentPage.value > maxPage) {
-            currentPage.value = maxPage;
-          }
-        });
-      }
-      return list.take(rowsPerPage.value).toList();
+  /// Returns the complete list of cattle matching all active filters, sorted by selected column / direction.
+  /// Pagination is completely removed as requested, so the full list of records is returned directly.
+  List<CowModel> get sortedFilteredCows {
+    final list = List<CowModel>.from(filteredCows);
+
+    // If 24-column table sorting is active
+    if (activeTableSortColumn.value != null) {
+      final col = activeTableSortColumn.value!;
+      final asc = isTableSortAscending.value;
+      list.sort((a, b) {
+        final valA = col.getValue(a);
+        final valB = col.getValue(b);
+        if (col.numeric) {
+          final numA = num.tryParse(valA) ?? 0;
+          final numB = num.tryParse(valB) ?? 0;
+          return asc ? numA.compareTo(numB) : numB.compareTo(numA);
+        }
+        return asc ? _compareNatural(valA, valB) : _compareNatural(valB, valA);
+      });
+      return list;
     }
-    return list.skip(start).take(rowsPerPage.value).toList();
+
+    final field = sortField.value;
+    if (field == CowSortField.defaultOrder) {
+      return list;
+    }
+
+    final isAsc = isSortAscending.value;
+
+    list.sort((a, b) {
+      int cmp = 0;
+      switch (field) {
+        case CowSortField.tagId:
+          cmp = _compareNatural(a.tagId, b.tagId);
+          break;
+        case CowSortField.alias:
+          final nameA = (a.calfName ?? '').trim();
+          final nameB = (b.calfName ?? '').trim();
+          if (nameA.isEmpty && nameB.isEmpty) {
+            cmp = 0;
+          } else if (nameA.isEmpty) {
+            cmp = 1;
+          } else if (nameB.isEmpty) {
+            cmp = -1;
+          } else {
+            cmp = _compareNatural(nameA, nameB);
+          }
+          break;
+        case CowSortField.gender:
+          final gA = a.isFemale ? 0 : 1;
+          final gB = b.isFemale ? 0 : 1;
+          cmp = gA.compareTo(gB);
+          break;
+        case CowSortField.breed:
+          final bA = (a.breed?.breedName ?? '').trim();
+          final bB = (b.breed?.breedName ?? '').trim();
+          cmp = _compareNatural(bA, bB);
+          break;
+        case CowSortField.type:
+          final tA = (a.cowType?.typeName ?? '').trim();
+          final tB = (b.cowType?.typeName ?? '').trim();
+          cmp = _compareNatural(tA, tB);
+          break;
+        case CowSortField.gaushala:
+          final gA = (a.gaushala?.gaushalaName ?? '').trim();
+          final gB = (b.gaushala?.gaushalaName ?? '').trim();
+          cmp = _compareNatural(gA, gB);
+          break;
+        case CowSortField.shed:
+          final sA = a.columnShed;
+          final sB = b.columnShed;
+          cmp = _compareNatural(sA, sB);
+          break;
+        case CowSortField.status:
+          int statusWeight(CowModel c) {
+            if (c.isDelete || c.isDeleted) return 3;
+            if (c.isDied || c.isDead) return 2;
+            if (!c.isActive) return 1;
+            return 0;
+          }
+          cmp = statusWeight(a).compareTo(statusWeight(b));
+          break;
+        case CowSortField.defaultOrder:
+          cmp = 0;
+          break;
+      }
+
+      // Tiebreaker by tag ID so sorting is stable
+      if (cmp == 0 && field != CowSortField.tagId) {
+        cmp = _compareNatural(a.tagId, b.tagId);
+      }
+
+      return isAsc ? cmp : -cmp;
+    });
+
+    return list;
   }
 
-  int get totalPages => (filteredCows.isEmpty)
-      ? 1
-      : (filteredCows.length / rowsPerPage.value).ceil();
+  /// Sliced list of cattle based on [currentPage] and [rowsPerPage]
+  List<CowModel> get paginatedCows {
+    final list = sortedFilteredCows;
+    if (list.isEmpty) return const [];
+    final limit = rowsPerPage.value;
+    final int start = (currentPage.value - 1) * limit;
+    if (start >= list.length) {
+      return list.take(limit).toList();
+    }
+    return list.skip(start).take(limit).toList();
+  }
+
+  int get totalPages {
+    final len = sortedFilteredCows.length;
+    if (len == 0) return 1;
+    return (len / rowsPerPage.value).ceil();
+  }
 
   void setPage(int page) {
-    if (page >= 1 && page <= totalPages) {
-      currentPage.value = page;
+    if (currentPage.value != page) {
+      currentPage.value = page.clamp(1, totalPages);
+      hoverManager.clear();
     }
   }
 
   void setRowsPerPage(int count) {
-    rowsPerPage.value = count;
-    currentPage.value = 1;
+    if (rowsPerPage.value != count) {
+      rowsPerPage.value = count;
+      currentPage.value = 1;
+      hoverManager.clear();
+      isChangingPageSize.value = true;
+      _pageSizeTimer?.cancel();
+
+      final binding = WidgetsBinding.instance;
+      binding.addPostFrameCallback((_) {
+        _pageSizeTimer = Timer(const Duration(milliseconds: 120), () {
+          isChangingPageSize.value = false;
+        });
+      });
+    }
+  }
+
+  /// Natural comparator for proper numeric and alphanumeric sorting (e.g. 2 < 10, 109 < 113)
+  static int _compareNatural(String a, String b) {
+    final reg = RegExp(r'(\d+)|(\D+)');
+    final matchesA = reg.allMatches(a.toLowerCase()).map((m) => m.group(0)!).toList();
+    final matchesB = reg.allMatches(b.toLowerCase()).map((m) => m.group(0)!).toList();
+
+    final minLen = matchesA.length < matchesB.length ? matchesA.length : matchesB.length;
+    for (int i = 0; i < minLen; i++) {
+      final tokenA = matchesA[i];
+      final tokenB = matchesB[i];
+
+      final numA = int.tryParse(tokenA);
+      final numB = int.tryParse(tokenB);
+
+      if (numA != null && numB != null) {
+        final cmp = numA.compareTo(numB);
+        if (cmp != 0) return cmp;
+      } else {
+        final cmp = tokenA.compareTo(tokenB);
+        if (cmp != 0) return cmp;
+      }
+    }
+    return matchesA.length.compareTo(matchesB.length);
   }
 
   /// Navigate to Add Cow Screen
@@ -1221,8 +1885,34 @@ class CowController extends GetxController {
     );
   }
 
+  /// Open comprehensive Cattle Details.
+  /// On mobile devices, navigates to dedicated full-screen CowDetailsScreen.
+  /// On desktop and wide screens, displays the executive modal dialog.
+  Future<void> openCowDetails(BuildContext context, CowModel cow) async {
+    if (ResponsiveLayout.isMobile(context) || MediaQuery.of(context).size.width < 600) {
+      final result = await Get.toNamed(
+        AppRoutes.cowDetails,
+        arguments: {'cow': cow, 'cowId': cow.id},
+      );
+      if (result == true || result is CowModel) {
+        fetchCows(
+          gaushalaId: selectedGaushalaId.value,
+          gender: selectedGenderFilter.value,
+          showLoading: false,
+        );
+      }
+      return;
+    }
+    openCowDetailsDialog(context, cow);
+  }
+
   /// Open comprehensive Cow Details Modal with modern executive UI
   void openCowDetailsDialog(BuildContext context, CowModel cow) {
+    if (ResponsiveLayout.isMobile(context) || MediaQuery.of(context).size.width < 600) {
+      openCowDetails(context, cow);
+      return;
+    }
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;

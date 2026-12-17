@@ -10,6 +10,7 @@ import 'package:ayushka/app/data/services/gaushala_session_service.dart';
 import 'package:ayushka/app/data/services/storage_service.dart';
 import 'package:ayushka/app/modules/medical_stock/dialogs/view_batches_dialog.dart';
 import 'package:ayushka/app/modules/medical_stock/medical_stock_controller.dart';
+import 'package:ayushka/app/modules/medical_stock/medical_stock_screen.dart';
 import 'package:ayushka/app/modules/medical_stock/views/batches_tracker_view.dart';
 import 'package:ayushka/app/modules/medical_stock/widgets/medical_stock_animations.dart';
 
@@ -667,6 +668,201 @@ void main() {
       expect((json['batches'] as List)[1]['batchNumber'], 'B-02');
       expect((json['batches'] as List)[1]['quantity'], 28.0);
       expect(json['deductedBatches'], isNotNull);
+    });
+
+    testWidgets('MedicalStockScreen on mobile shows clean Stock In/Out List with Date Filter Bottom Sheet and FABs', (tester) async {
+      Get.reset();
+      Get.put<ApiService>(_FakeApiService());
+      Get.put<StorageService>(_FakeStorageService());
+      Get.put<GaushalaSessionService>(_FakeGaushalaSessionService());
+      final controller = Get.put(MedicalStockController());
+      controller.currentUser.value = const UserModel(
+        id: 'u-admin',
+        name: 'Super Admin',
+        email: 'admin@ayushka.com',
+        role: 'ADMIN',
+      );
+
+      tester.view.physicalSize = const Size(380, 800);
+      tester.view.devicePixelRatio = 1.0;
+      await tester.binding.setSurfaceSize(const Size(380, 800));
+      addTearDown(() async {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        await tester.binding.setSurfaceSize(null);
+      });
+
+      await tester.pumpWidget(
+        const GetMaterialApp(
+          home: MedicalStockScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Mobile screen: Top tabs are removed
+      expect(find.text('Medicine Stock'), findsNothing);
+      expect(find.text('Dashboard & Summary'), findsNothing);
+      expect(find.text('Batches & Expiry Tracker'), findsNothing);
+
+      // Header card is removed on mobile
+      expect(find.text('Stock Movement & Transaction Ledger'), findsNothing);
+
+      // Inline filters bar is removed on mobile
+      expect(find.text('All Movement Types'), findsNothing);
+
+      // Default active tab should be Stock In/Out List (index 5)
+      expect(controller.selectedTab.value, equals(5));
+
+      // AppBar title
+      expect(find.text('Stock In/Out'), findsOneWidget);
+
+      // Date Filter action button in AppBar and chip above list
+      expect(find.byTooltip('Date Filter'), findsOneWidget);
+      expect(find.text('Date Filter'), findsOneWidget);
+
+      // FABs for quick Inward and Outward should be visible on list view
+      expect(find.byTooltip('Stock Inward (+)'), findsOneWidget);
+      expect(find.byTooltip('Stock Outward (-)'), findsOneWidget);
+
+      // Tap Date Filter in AppBar to open the Bottom Sheet
+      await tester.tap(find.byTooltip('Date Filter'));
+      await tester.pumpAndSettle();
+
+      // Bottom sheet should be visible with Date Only options
+      expect(find.text('Filter by Date'), findsOneWidget);
+      expect(find.text('From Date'), findsOneWidget);
+      expect(find.text('To Date'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Last 7 Days'), findsOneWidget);
+      expect(find.text('This Month'), findsOneWidget);
+      expect(find.text('All Time'), findsOneWidget);
+      expect(find.text('Apply Filter'), findsOneWidget);
+      expect(find.text('Reset'), findsOneWidget);
+
+      // Tap 'Today' preset chip in bottom sheet
+      await tester.tap(find.text('Today'));
+      await tester.pumpAndSettle();
+
+      // Tap 'Apply Filter'
+      await tester.tap(find.text('Apply Filter'));
+      await tester.pumpAndSettle();
+
+      // Controller dates should be updated
+      expect(controller.ledgerStartDate.value, isNotNull);
+      expect(controller.ledgerEndDate.value, isNotNull);
+
+      // Tap Stock Outward FAB
+      await tester.tap(find.byTooltip('Stock Outward (-)'));
+      await tester.pumpAndSettle();
+
+      expect(controller.selectedTab.value, equals(3));
+      expect(find.text('Stock Outward (-)'), findsOneWidget);
+      // Header card should NOT be shown on mobile
+      expect(find.text('FEFO Automated Stock Outward (Dispense & Treat)'), findsNothing);
+      expect(find.byTooltip('Clear Form'), findsNothing);
+
+      // Tapping back button in AppBar returns to Stock In/Out list (tab 5)
+      await tester.tap(find.byTooltip('Back to List'));
+      await tester.pumpAndSettle();
+
+      expect(controller.selectedTab.value, equals(5));
+      expect(find.text('Stock In/Out'), findsOneWidget);
+
+      // Tap Stock Inward FAB
+      await tester.tap(find.byTooltip('Stock Inward (+)'));
+      await tester.pumpAndSettle();
+
+      expect(controller.selectedTab.value, equals(2));
+      expect(find.text('Stock Inward (+)'), findsOneWidget);
+      // Header card should NOT be shown on mobile
+      expect(find.text('Stock Inward Entry (Multi-Batch Purchase & Inflow)'), findsNothing);
+      expect(find.text('Inward Transaction Details'), findsOneWidget);
+      expect(find.byTooltip('Clear Form'), findsNothing);
+
+      // Verify Mobile Batch Cards are rendered instead of cut-off table
+      expect(find.text('Dynamic Batch Entry (FEFO Lot)'), findsOneWidget);
+      expect(find.text('Add Another Batch'), findsOneWidget);
+      expect(find.text('Batch Number *'), findsWidgets);
+      expect(find.text('Quantity *'), findsWidgets);
+      expect(find.text('Unit Price (₹)'), findsWidgets);
+      expect(find.text('MRP (₹)'), findsWidgets);
+      expect(find.text('Line Total'), findsWidgets);
+
+      // Tapping back button in AppBar returns to Stock In/Out list (tab 5)
+      await tester.tap(find.byTooltip('Back to List'));
+      await tester.pumpAndSettle();
+
+      expect(controller.selectedTab.value, equals(5));
+
+      Get.reset();
+    });
+
+    test('Stock outward supports specific single batch selection mode', () {
+      Get.reset();
+      Get.put<ApiService>(_FakeApiService());
+      Get.put<StorageService>(_FakeStorageService());
+      Get.put<GaushalaSessionService>(_FakeGaushalaSessionService());
+      final controller = Get.put(MedicalStockController());
+
+      final b1 = MedicalBatchModel(
+        id: 'b-01',
+        itemId: 'item-10',
+        batchNumber: 'BATCH-ALPHA',
+        expiryDate: DateTime.now().add(const Duration(days: 90)),
+        quantity: 100,
+        availableQuantity: 80,
+      );
+      final b2 = MedicalBatchModel(
+        id: 'b-02',
+        itemId: 'item-10',
+        batchNumber: 'BATCH-BETA',
+        expiryDate: DateTime.now().add(const Duration(days: 150)),
+        quantity: 200,
+        availableQuantity: 150,
+      );
+      final item = MedicalItemModel(
+        id: 'item-10',
+        itemName: 'Calcium Injection',
+        category: 'INJECTION',
+        unit: 'Vial',
+        totalStock: 230,
+        batches: [b1, b2],
+      );
+
+      controller.onOutwardItemChanged(item);
+
+      // Default mode is FEFO
+      expect(controller.outwardBatchMode.value, equals(OutwardBatchMode.fefo));
+      expect(controller.outwardIsManualBatchMode.value, isFalse);
+
+      // Switch to Specific Single Batch mode
+      controller.setOutwardMode(OutwardBatchMode.single);
+      expect(controller.outwardBatchMode.value, equals(OutwardBatchMode.single));
+      expect(controller.outwardIsManualBatchMode.value, isTrue);
+      expect(controller.outwardSelectedSingleBatch.value?.id, equals('b-01'));
+
+      // Select specific batch b2
+      controller.onOutwardSingleBatchSelected(b2);
+      expect(controller.outwardSelectedSingleBatch.value?.id, equals('b-02'));
+
+      // Enter quantity 50
+      controller.outwardQuantityController.text = '50';
+      expect(controller.outwardRequestedQuantity.value, equals(50.0));
+      expect(controller.outwardManualAllocations[controller.getBatchKey(b2)], equals(50.0));
+      expect(controller.outwardHasExcessStockError.value, isFalse);
+
+      // Enter quantity exceeding batch available (150)
+      controller.outwardQuantityController.text = '180';
+      expect(controller.outwardHasExcessStockError.value, isTrue);
+
+      // Reset form
+      controller.clearOutwardForm();
+      expect(controller.outwardSelectedItem.value, isNull);
+      expect(controller.outwardBatchMode.value, equals(OutwardBatchMode.fefo));
+      expect(controller.outwardSelectedSingleBatch.value, isNull);
+      expect(controller.outwardRequestedQuantity.value, equals(0.0));
+
+      Get.reset();
     });
   });
 }

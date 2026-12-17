@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/values/app_colors.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../dashboard_controller.dart';
@@ -15,6 +16,13 @@ class TestAlertGeneratorDialog extends StatefulWidget {
   });
 
   static Future<void> show(BuildContext context, DashboardController controller) {
+    if (ResponsiveLayout.isMobile(context)) {
+      return Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (ctx) => TestAlertGeneratorDialog(controller: controller),
+        ),
+      );
+    }
     return showDialog(
       context: context,
       barrierDismissible: true,
@@ -33,70 +41,10 @@ class _TestAlertGeneratorDialogState extends State<TestAlertGeneratorDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      PhosphorIconsRegular.flask,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Live API Alert Simulator',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'Generate real test records via backend APIs to verify alert detection & inline actions.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-
-              // Simulation Options Grid (Scrollable for compact heights)
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    children: [
+    final tilesList = Column(
+      children: [
                       _buildOptionTile(
                         index: 0,
                         icon: PhosphorIconsRegular.firstAidKit,
@@ -184,36 +132,164 @@ class _TestAlertGeneratorDialogState extends State<TestAlertGeneratorDialog> {
                           await widget.controller.generateTestBreedingAlert();
                           setState(() => _loadingIndex = null);
                         },
-                      ),
-                    ],
+        ),
+      ],
+    );
+
+    final footer = isMobile
+        ? CustomButton(
+            text: 'Generate All 6 Alerts',
+            icon: PhosphorIconsRegular.lightning,
+            height: 44,
+            isLoading: _loadingIndex == 99,
+            onPressed: () async {
+              setState(() => _loadingIndex = 99);
+              await widget.controller.generateAllTestAlerts();
+              setState(() => _loadingIndex = null);
+              if (context.mounted) Navigator.of(context).pop();
+            },
+          )
+        : Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancel'),
+              ),
+              CustomButton(
+                text: 'Generate All 6 Alerts',
+                icon: PhosphorIconsRegular.lightning,
+                height: 40,
+                width: 220,
+                isLoading: _loadingIndex == 99,
+                onPressed: () async {
+                  setState(() => _loadingIndex = 99);
+                  await widget.controller.generateAllTestAlerts();
+                  setState(() => _loadingIndex = null);
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+              ),
+            ],
+          );
+
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+        appBar: AppBar(
+          title: const Text(
+            'Live Alert Simulator',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          elevation: 0,
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Generate real test records via backend APIs to verify alert detection & inline actions.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
                   ),
+                ),
+                const SizedBox(height: 16),
+                tilesList,
+              ],
+            ),
+          ),
+        ),
+        bottomNavigationBar: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.surfaceDark : Colors.white,
+            border: Border(
+              top: BorderSide(
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                width: 1,
+              ),
+            ),
+          ),
+          child: footer,
+        ),
+      );
+    }
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      PhosphorIconsRegular.flask,
+                      color: AppColors.primary,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Live API Alert Simulator',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Generate real test records via backend APIs to verify alert detection & inline actions.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // Simulation Options Grid (Scrollable for compact heights)
+              Flexible(
+                child: SingleChildScrollView(
+                  child: tilesList,
                 ),
               ),
               const SizedBox(height: 18),
 
               // Bottom Actions
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  CustomButton(
-                    text: 'Generate All 6 Alerts',
-                    icon: PhosphorIconsRegular.lightning,
-                    height: 40,
-                    width: 220,
-                    isLoading: _loadingIndex == 99,
-                    onPressed: () async {
-                      setState(() => _loadingIndex = 99);
-                      await widget.controller.generateAllTestAlerts();
-                      setState(() => _loadingIndex = null);
-                      if (context.mounted) Navigator.of(context).pop();
-                    },
-                  ),
-                ],
-              ),
+              footer,
             ],
           ),
         ),

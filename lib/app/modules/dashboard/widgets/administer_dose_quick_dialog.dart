@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/values/app_colors.dart';
 import '../../../core/values/app_constants.dart';
 import '../../../core/widgets/custom_button.dart';
@@ -105,38 +106,30 @@ class _AdministerDoseQuickDialogState extends State<AdministerDoseQuickDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
 
-    return Dialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppConstants.defaultBorderRadius),
-      ),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final formBody = Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header (Desktop only)
+          if (!isMobile) ...[
+            Row(
               children: [
-                // Header
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        PhosphorIconsRegular.firstAidKit,
-                        color: AppColors.primary,
-                        size: 22,
-                      ),
-                    ),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    PhosphorIconsRegular.firstAidKit,
+                    color: AppColors.primary,
+                    size: 22,
+                  ),
+                ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -160,14 +153,15 @@ class _AdministerDoseQuickDialogState extends State<AdministerDoseQuickDialog> {
                         ],
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                      onPressed: () => Navigator.of(context).pop(),
-                      tooltip: 'Close',
-                    ),
-                  ],
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: () => Navigator.of(context).pop(),
+                  tooltip: 'Close',
                 ),
-                const SizedBox(height: 20),
+              ],
+            ),
+            const SizedBox(height: 20),
+          ],
 
                 // Treatment Meta Card
                 Container(
@@ -319,31 +313,105 @@ class _AdministerDoseQuickDialogState extends State<AdministerDoseQuickDialog> {
                 ),
                 const SizedBox(height: 24),
 
-                // Action Buttons
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    CustomButton(
-                      text: 'Cancel',
-                      variant: ButtonVariant.outlined,
-                      height: 42,
-                      width: 100,
-                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-                    ),
-                    const SizedBox(width: 12),
-                    CustomButton(
-                      text: 'Confirm Administer',
-                      icon: PhosphorIconsRegular.checkCircle,
-                      height: 42,
-                      width: 180,
-                      isLoading: _isSubmitting,
-                      onPressed: _handleSubmit,
-                    ),
-                  ],
+          if (!isMobile) ...[
+            const SizedBox(height: 24),
+            // Action Buttons
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                CustomButton(
+                  text: 'Cancel',
+                  variant: ButtonVariant.outlined,
+                  height: 42,
+                  width: 100,
+                  onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                ),
+                const SizedBox(width: 12),
+                CustomButton(
+                  text: 'Confirm Administer',
+                  icon: PhosphorIconsRegular.checkCircle,
+                  height: 42,
+                  width: 180,
+                  isLoading: _isSubmitting,
+                  onPressed: _handleSubmit,
                 ),
               ],
             ),
+          ],
+        ],
+      ),
+    );
+
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+        appBar: AppBar(
+          title: const Text(
+            'Administer Treatment Dose',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
           ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          elevation: 0,
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16.0),
+            child: formBody,
+          ),
+        ),
+        bottomNavigationBar: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.surfaceDark : Colors.white,
+            border: Border(
+              top: BorderSide(
+                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                width: 1,
+              ),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: CustomButton(
+                  text: 'Cancel',
+                  variant: ButtonVariant.outlined,
+                  height: 44,
+                  onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: CustomButton(
+                  text: 'Confirm Administer',
+                  icon: PhosphorIconsRegular.checkCircle,
+                  height: 44,
+                  isLoading: _isSubmitting,
+                  onPressed: _handleSubmit,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppConstants.defaultBorderRadius),
+      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: formBody,
         ),
       ),
     );

@@ -124,13 +124,13 @@ class DashboardKpiStrip extends StatelessWidget {
       );
     }
 
-    // Desktop: Row of 4 cards
+    // Desktop: Row of 5 cards
     return Row(
       children: cards.map((c) {
         return Expanded(
           child: Padding(
             padding: EdgeInsets.only(
-              right: c.index < cards.length - 1 ? 14.0 : 0.0,
+              right: c.index < cards.length - 1 ? 12.0 : 0.0,
             ),
             child: _KpiCardItem(
               data: c,
@@ -182,7 +182,7 @@ class _KpiCardItemState extends State<_KpiCardItem> {
           transform: _isHovered
               ? Matrix4.translationValues(0.0, -5.0, 0.0)
               : Matrix4.identity(),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
           decoration: BoxDecoration(
             color: isDark ? data.darkBgColor : data.bgColor,
             borderRadius: BorderRadius.circular(18),
@@ -220,16 +220,16 @@ class _KpiCardItemState extends State<_KpiCardItem> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Top Icon and Status Badges
+              // Top Icon and Status Badge
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   AnimatedScale(
-                    scale: _isHovered ? 1.1 : 1.0,
+                    scale: _isHovered ? 1.08 : 1.0,
                     duration: const Duration(milliseconds: 200),
                     curve: Curves.easeOutBack,
                     child: Container(
-                      padding: const EdgeInsets.all(9),
+                      padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: data.accentColor.withValues(alpha: 0.16),
                         shape: BoxShape.circle,
@@ -237,102 +237,90 @@ class _KpiCardItemState extends State<_KpiCardItem> {
                       child: Icon(
                         data.icon,
                         color: data.accentColor,
-                        size: 20,
+                        size: 19,
                       ),
                     ),
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Status Badge (Optimal vs Attention Required)
-                      if (!hasAlerts)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.check_circle_rounded, size: 10, color: Color(0xFF10B981)),
-                              SizedBox(width: 4),
-                              Text(
-                                'ALL CLEAR',
-                                style: TextStyle(
-                                  color: Color(0xFF10B981),
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w800,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: !hasAlerts
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981).withValues(alpha: isSelected ? 0.22 : 0.15),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFF10B981).withValues(alpha: isSelected ? 0.6 : 0.3),
+                                  width: isSelected ? 1.2 : 1.0,
                                 ),
                               ),
-                            ],
-                          ),
-                        )
-                      else
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: data.accentColor.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: data.accentColor.withValues(alpha: 0.45)),
-                            boxShadow: [
-                              BoxShadow(
-                                color: data.accentColor.withValues(alpha: 0.20),
-                                blurRadius: 6,
-                                offset: const Offset(0, 1),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: data.accentColor,
-                                  shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: data.accentColor.withValues(alpha: 0.6),
-                                      blurRadius: 4,
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.check_circle_rounded, size: 10, color: Color(0xFF10B981)),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'ALL CLEAR',
+                                    style: TextStyle(
+                                      color: Color(0xFF10B981),
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 5),
-                              Text(
-                                'ACTION REQUIRED',
-                                style: TextStyle(
-                                  color: data.accentColor,
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.2,
+                            )
+                          : Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: data.accentColor.withValues(alpha: isSelected ? 0.25 : 0.18),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: data.accentColor.withValues(alpha: isSelected ? 0.75 : 0.45),
+                                  width: isSelected ? 1.2 : 1.0,
                                 ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: data.accentColor.withValues(alpha: isSelected ? 0.30 : 0.20),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                        ),
-                      if (isSelected) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                          decoration: BoxDecoration(
-                            color: data.accentColor,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Text(
-                            'ACTIVE',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: data.accentColor,
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: data.accentColor.withValues(alpha: 0.6),
+                                          blurRadius: 4,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'ACTION REQUIRED',
+                                    style: TextStyle(
+                                      color: data.accentColor,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.2,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
                 ],
               ),

@@ -11,6 +11,7 @@ import '../../data/models/user_model.dart';
 import '../../data/services/api_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
+import '../../core/widgets/adaptive_dialog_frame.dart';
 
 /// Controller managing Module and Sub-Module Master state, operations, and navigation.
 class ModuleController extends GetxController {
@@ -495,69 +496,79 @@ class ModuleController extends GetxController {
 
     final isEdit = existingModule != null;
 
-    Get.dialog(
-      Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Icon(
-                              isEdit
-                                  ? PhosphorIconsRegular.pencilSimple
-                                  : PhosphorIconsRegular.squaresFour,
-                              color: AppColors.primary,
-                              size: 20,
-                            ),
+    showAppAdaptiveDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => Form(
+        key: formKey,
+        child: AdaptiveDialogFrame(
+          title: isEdit ? 'Edit Module' : 'Add New Module',
+          maxWidth: 520,
+          header: Padding(
+            padding: const EdgeInsets.all(20.0).copyWith(bottom: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                          const SizedBox(width: 12),
-                          Text(
-                            isEdit ? 'Edit Module' : 'Add New Module',
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Icon(
+                            isEdit
+                                ? PhosphorIconsRegular.pencilSimple
+                                : PhosphorIconsRegular.squaresFour,
+                            color: AppColors.primary,
+                            size: 20,
                           ),
-                        ],
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        onPressed: () {
-                          if (Get.isDialogOpen ?? false) {
-                            Get.back();
-                          } else if (context.mounted) {
-                            Navigator.of(context, rootNavigator: true).pop();
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    isEdit
-                        ? 'Update details for "${existingModule.name}".'
-                        : 'Define a new system module to group features and permissions.',
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondaryLight),
-                  ),
-                  const SizedBox(height: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          isEdit ? 'Edit Module' : 'Add New Module',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      onPressed: () {
+                        if (Navigator.of(dialogCtx).canPop()) {
+                          Navigator.of(dialogCtx).pop();
+                        } else if (Get.isDialogOpen ?? false) {
+                          Get.back();
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  isEdit
+                      ? 'Update details for "${existingModule.name}".'
+                      : 'Define a new system module to group features and permissions.',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondaryLight),
+                ),
+                const SizedBox(height: 14),
+                const Divider(height: 1),
+              ],
+            ),
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(20.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                   CustomTextField(
                     controller: nameController,
                     label: 'Module Name',
@@ -654,57 +665,60 @@ class ModuleController extends GetxController {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () {
-                          if (Get.isDialogOpen ?? false) {
+              ],
+            ),
+          ),
+          footer: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: AppColors.borderLight, width: 1)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () {
+                    if (Navigator.of(dialogCtx).canPop()) {
+                      Navigator.of(dialogCtx).pop();
+                    } else if (Get.isDialogOpen ?? false) {
+                      Get.back();
+                    }
+                  },
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 12),
+                Obx(
+                  () => CustomButton(
+                    text: isEdit ? 'Save Changes' : 'Create Module',
+                    icon: isEdit ? Icons.check_rounded : Icons.add_rounded,
+                    isLoading: isSubmitting.value,
+                    width: 155,
+                    height: 42,
+                    onPressed: () async {
+                      if (formKey.currentState?.validate() ?? false) {
+                        final success = await saveModule(
+                          existingModule: existingModule,
+                          name: nameController.text,
+                          code: codeController.text,
+                          description: descController.text,
+                          isActive: isActive.value,
+                        );
+                        if (success) {
+                          if (dialogCtx.mounted && Navigator.of(dialogCtx).canPop()) {
+                            Navigator.of(dialogCtx).pop();
+                          } else if (Get.isDialogOpen ?? false) {
                             Get.back();
-                          } else if (context.mounted) {
-                            Navigator.of(context, rootNavigator: true).pop();
                           }
-                        },
-                        child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: 12),
-                      Obx(
-                        () => CustomButton(
-                          text: isEdit ? 'Save Changes' : 'Create Module',
-                          icon: isEdit ? Icons.check_rounded : Icons.add_rounded,
-                          isLoading: isSubmitting.value,
-                          width: 155,
-                          height: 42,
-                          onPressed: () async {
-                            if (formKey.currentState?.validate() ?? false) {
-                              final success = await saveModule(
-                                existingModule: existingModule,
-                                name: nameController.text,
-                                code: codeController.text,
-                                description: descController.text,
-                                isActive: isActive.value,
-                              );
-                              if (success) {
-                                if (Get.isDialogOpen ?? false) {
-                                  Get.back();
-                                } else if (context.mounted) {
-                                  Navigator.of(context, rootNavigator: true).pop();
-                                }
-                              }
-                            }
-                          },
-                        ),
-                      ),
-                    ],
+                        }
+                      }
+                    },
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
       ),
-      barrierDismissible: false,
     );
   }
 
@@ -715,93 +729,96 @@ class ModuleController extends GetxController {
     final subDescController = TextEditingController();
     final subFormKey = GlobalKey<FormState>();
 
-    Get.dialog(
-      Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: Obx(() {
-            // Dynamically observe the latest state of this module
-            final currentModule = modules.firstWhere(
-              (m) => m.id == initialModule.id,
-              orElse: () => initialModule,
-            );
-
-            return SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+    showAppAdaptiveDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogCtx) => AdaptiveDialogFrame(
+        title: '${initialModule.name} - Sub-modules',
+        maxWidth: 680,
+        header: Padding(
+          padding: const EdgeInsets.all(20.0).copyWith(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Dialog Header
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          PhosphorIconsRegular.stack,
+                          color: AppColors.primary,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Icon(
-                              PhosphorIconsRegular.stack,
-                              color: AppColors.primary,
-                              size: 20,
+                          Text(
+                            '${initialModule.name} - Sub-modules',
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${currentModule.name} - Sub-modules',
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                          const SizedBox(height: 2),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              initialModule.code,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                                fontFamily: 'monospace',
                               ),
-                              const SizedBox(height: 2),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  currentModule.code,
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.primary,
-                                    fontFamily: 'monospace',
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ],
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        onPressed: () {
-                          if (Get.isDialogOpen ?? false) {
-                            Get.back();
-                          } else if (context.mounted) {
-                            Navigator.of(context, rootNavigator: true).pop();
-                          }
-                        },
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  const Divider(height: 1),
-                  const SizedBox(height: 16),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () {
+                      if (Navigator.of(dialogCtx).canPop()) {
+                        Navigator.of(dialogCtx).pop();
+                      } else if (Get.isDialogOpen ?? false) {
+                        Get.back();
+                      }
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 1),
+            ],
+          ),
+        ),
+        body: Obx(() {
+          final currentModule = modules.firstWhere(
+            (m) => m.id == initialModule.id,
+            orElse: () => initialModule,
+          );
 
-                  // Sub-modules Table or Empty list
-                  Row(
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(20.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
@@ -1019,9 +1036,25 @@ class ModuleController extends GetxController {
               ),
             );
           }),
+          footer: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: AppColors.borderLight, width: 1)),
+            ),
+            alignment: Alignment.centerRight,
+            child: OutlinedButton(
+              onPressed: () {
+                if (Navigator.of(dialogCtx).canPop()) {
+                  Navigator.of(dialogCtx).pop();
+                } else if (Get.isDialogOpen ?? false) {
+                  Get.back();
+                }
+              },
+              child: const Text('Close'),
+            ),
+          ),
         ),
-      ),
-    );
+      );
   }
 
   /// Open Dialog for Bulk Importing Modules via JSON
@@ -1051,63 +1084,73 @@ class ModuleController extends GetxController {
   }
 ]''';
 
-    Get.dialog(
-      Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppColors.accent.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(
-                            PhosphorIconsRegular.fileCode,
-                            color: AppColors.accent,
-                            size: 20,
-                          ),
+    showAppAdaptiveDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => AdaptiveDialogFrame(
+        title: 'Bulk Import Modules (JSON)',
+        maxWidth: 640,
+        header: Padding(
+          padding: const EdgeInsets.all(20.0).copyWith(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        const SizedBox(width: 12),
-                        const Text(
-                          'Bulk Import Modules (JSON)',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
+                        child: const Icon(
+                          PhosphorIconsRegular.fileCode,
+                          color: AppColors.accent,
+                          size: 20,
                         ),
-                      ],
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                      onPressed: () {
-                        if (Get.isDialogOpen ?? false) {
-                          Get.back();
-                        } else if (context.mounted) {
-                          Navigator.of(context, rootNavigator: true).pop();
-                        }
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Paste a JSON array of module objects for bulk insert or synchronization.',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryLight),
-                ),
-                const SizedBox(height: 16),
+                      ),
+                      const SizedBox(width: 12),
+                      const Text(
+                        'Bulk Import Modules (JSON)',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () {
+                      if (Navigator.of(dialogCtx).canPop()) {
+                        Navigator.of(dialogCtx).pop();
+                      } else if (Get.isDialogOpen ?? false) {
+                        Get.back();
+                      }
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Paste a JSON array of module objects for bulk insert or synchronization.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondaryLight),
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 1),
+            ],
+          ),
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
 
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1149,48 +1192,52 @@ class ModuleController extends GetxController {
                 ),
                 const SizedBox(height: 24),
 
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () {
-                        if (Get.isDialogOpen ?? false) {
+              ],
+            ),
+          ),
+          footer: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: Theme.of(context).dividerColor, width: 1)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () {
+                    if (Navigator.of(dialogCtx).canPop()) {
+                      Navigator.of(dialogCtx).pop();
+                    } else if (Get.isDialogOpen ?? false) {
+                      Get.back();
+                    }
+                  },
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 12),
+                Obx(
+                  () => CustomButton(
+                    text: 'Validate & Import',
+                    icon: PhosphorIconsRegular.fileArrowUp,
+                    isLoading: isBulkImporting.value,
+                    width: 175,
+                    height: 42,
+                    onPressed: () async {
+                      final success = await bulkImportModules(jsonController.text);
+                      if (success) {
+                        if (dialogCtx.mounted && Navigator.of(dialogCtx).canPop()) {
+                          Navigator.of(dialogCtx).pop();
+                        } else if (Get.isDialogOpen ?? false) {
                           Get.back();
-                        } else if (context.mounted) {
-                          Navigator.of(context, rootNavigator: true).pop();
                         }
-                      },
-                      child: const Text('Cancel'),
-                    ),
-                    const SizedBox(width: 12),
-                    Obx(
-                      () => CustomButton(
-                        text: 'Validate & Import',
-                        icon: PhosphorIconsRegular.fileArrowUp,
-                        isLoading: isBulkImporting.value,
-                        width: 175,
-                        height: 42,
-                        onPressed: () async {
-                          final success = await bulkImportModules(jsonController.text);
-                          if (success) {
-                            if (Get.isDialogOpen ?? false) {
-                              Get.back();
-                            } else if (context.mounted) {
-                              Navigator.of(context, rootNavigator: true).pop();
-                            }
-                          }
-                        },
-                      ),
-                    ),
-                  ],
+                      }
+                    },
+                  ),
                 ),
               ],
             ),
           ),
         ),
-      ),
-      barrierDismissible: false,
-    );
+      );
   }
 
   /// Confirm Delete Module dialog

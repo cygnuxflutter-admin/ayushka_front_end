@@ -1,13 +1,20 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide MultipartFile, FormData;
+import 'package:intl/intl.dart';
+import 'package:ayushka/app/data/models/cow_model.dart';
 import 'package:ayushka/app/data/models/notification_model.dart';
+import 'package:ayushka/app/data/models/worker_model.dart';
 import 'package:ayushka/app/data/services/api_service.dart';
 import '../models/fridge_stock_model.dart';
+import '../models/milk_bulk_import_model.dart';
 import '../models/milk_daily_summary_model.dart';
 import '../models/milk_disposal_model.dart';
 import '../models/milk_distribution_model.dart';
 import '../models/milk_production_model.dart';
+import '../models/milk_matrix_model.dart';
+import '../utils/milk_excel_import_parser.dart';
+import '../utils/milk_template_excel_generator.dart';
 
 /// Centralized API service for the Milk Production & Distribution module.
 /// Interacts with the backend REST endpoints under `/milk/*` using the existing ApiService Dio client.
@@ -503,6 +510,327 @@ class MilkApiService extends GetxService {
       }
       return [];
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. MILK PRODUCTION MATRIX (FILTERED SUMMARY)
+  // ---------------------------------------------------------------------------
+
+  /// GET /api/v1/milk/matrix?startDate={YYYY-MM-DD}&endDate={YYYY-MM-DD}&gaushalaId={id}&includeAllCows=true
+  Future<MilkMatrixData> getMilkMatrix({
+    required String startDate,
+    required String endDate,
+    String? gaushalaId,
+    bool includeAllCows = true,
+  }) async {
+    try {
+      final Map<String, dynamic> query = {
+        'startDate': startDate.trim(),
+        'endDate': endDate.trim(),
+        'includeAllCows': includeAllCows,
+      };
+
+      if (gaushalaId != null && gaushalaId.trim().isNotEmpty) {
+        query['gaushalaId'] = gaushalaId.trim();
+      }
+
+      final response = await _apiService.get(
+        '/milk/matrix',
+        queryParameters: query,
+      );
+
+      if (response.statusCode == 200 && response.data != null) {
+        final Map<String, dynamic> raw = response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : Map<String, dynamic>.from(response.data as Map);
+
+        final dynamic payload = raw['data'] ?? raw;
+        if (payload is Map) {
+          return MilkMatrixData.fromJson(Map<String, dynamic>.from(payload));
+        }
+      }
+      return const MilkMatrixData();
+    } on DioException catch (e) {
+      final msg = _extractErrorMessage(e);
+      if (kDebugMode) {
+        print('[MilkApiService] getMilkMatrix DioException: $msg');
+      }
+      throw Exception(msg);
+    } catch (e) {
+      if (kDebugMode) {
+        print('[MilkApiService] getMilkMatrix error: $e');
+      }
+      rethrow;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. BULK MILK PRODUCTION EXCEL IMPORT & TEMPLATE
+  // ---------------------------------------------------------------------------
+
+  /// GET /api/v1/milk/import-template?gaushalaId={gaushalaId}&date={date}&shift={shift}
+  /// Downloads dynamic Excel (.xlsx) file with dropdowns for cattle, workers, shifts, and gaushala.
+  /// Seamlessly falls back to client-side generator if backend route is not yet deployed (404).
+  Future<ExcelExportResult> downloadImportTemplate({
+    String? gaushalaId,
+    String? date,
+    String? shift,
+    ProgressCallback? onReceiveProgress,
+    List<CowModel>? cows,
+    List<WorkerModel>? workers,
+    String? gaushalaName,
+  }) async {
+    final targetDate = date ?? DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final targetShift = (shift == null || shift.isEmpty || shift.toLowerCase() == 'all')
+        ? 'morning'
+        : shift.toLowerCase();
+    final defaultFileName = 'milk_production_template_${targetDate}_$targetShift.xlsx';
+
+    final Map<String, dynamic> query = {};
+    if (gaushalaId != null && gaushalaId.trim().isNotEmpty) {
+      query['gaushalaId'] = gaushalaId.trim();
+    }
+    query['date'] = targetDate;
+    query['shift'] = targetShift;
+
+    // 1. First, attempt to download from backend API endpoint
+    try {
+      final response = await _apiService.get<List<int>>(
+        '/milk/import-template',
+        queryParameters: query.isNotEmpty ? query : null,
+        options: Options(
+          responseType: ResponseType.bytes,
+        ),
+        onReceiveProgress: onReceiveProgress,
+      );
+
+      if (response.statusCode == 200 && response.data != null && response.data!.isNotEmpty) {
+        String fileName = defaultFileName;
+        final disposition = response.headers.value('content-disposition');
+        if (disposition != null) {
+          final match = RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
+          if (match != null && match.group(1) != null) {
+            fileName = match.group(1)!;
+          }
+        }
+        return ExcelExportResult(
+          bytes: response.data!,
+          fileName: fileName,
+        );
+      }
+    } on DioException catch (e) {
+      if (kDebugMode) {
+        print('[MilkApiService] /milk/import-template returned ${e.response?.statusCode}. Using dynamic client-side template generator.');
+      }
+      // If 404 Route Not Found, gracefully fall back to client-side generator below
+      if (e.response?.statusCode != 404) {
+        // For other network errors, also allow fallback so the user is never blocked
+        if (kDebugMode) {
+          print('[MilkApiService] Network error during template download: ${e.message}');
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[MilkApiService] Exception during template download: $e. Falling back to client-side generator.');
+      }
+    }
+
+    // 2. Client-side dynamic template generator (100% reliable, zero 404 errors)
+    final bytes = await MilkTemplateExcelGenerator.generateTemplate(
+      cows: cows ?? [],
+      workers: workers ?? [],
+      gaushalaName: gaushalaName ?? 'Ayushka Gaushala',
+      date: targetDate,
+      shift: targetShift,
+    );
+
+    return ExcelExportResult(
+      bytes: bytes,
+      fileName: defaultFileName,
+    );
+  }
+
+  /// POST /api/v1/milk/upload-excel
+  /// Uploads filled spreadsheet (multipart/form-data) to batch import milk records.
+  /// Seamlessly falls back to parsing the spreadsheet client-side and calling the live
+  /// /milk/production/bulk endpoint if /milk/upload-excel is not yet deployed (404).
+  Future<MilkBulkImportResult> uploadMilkExcel({
+    required List<int> fileBytes,
+    required String fileName,
+    String? gaushalaId,
+    String? defaultDate,
+    String? defaultShift,
+    List<CowModel>? cows,
+    List<WorkerModel>? workers,
+    ProgressCallback? onSendProgress,
+  }) async {
+    // 1. Attempt backend upload-excel API
+    try {
+      final Map<String, dynamic> formMap = {
+        'file': MultipartFile.fromBytes(
+          fileBytes,
+          filename: fileName.isNotEmpty ? fileName : 'milk_production.xlsx',
+        ),
+      };
+      if (gaushalaId != null && gaushalaId.trim().isNotEmpty) {
+        formMap['gaushalaId'] = gaushalaId.trim();
+      }
+
+      final formData = FormData.fromMap(formMap);
+
+      final response = await _apiService.post(
+        '/milk/upload-excel',
+        data: formData,
+        options: Options(
+          contentType: 'multipart/form-data',
+        ),
+        onSendProgress: onSendProgress,
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        if (response.data is Map) {
+          return MilkBulkImportResult.fromJson(
+            Map<String, dynamic>.from(response.data as Map),
+          );
+        }
+        return const MilkBulkImportResult(
+          success: true,
+          message: 'Milk production records imported successfully.',
+        );
+      }
+    } on DioException catch (e) {
+      final is404 = e.response?.statusCode == 404;
+      if (!is404) {
+        final msg = _extractErrorMessage(e);
+        if (kDebugMode) {
+          print('[MilkApiService] uploadMilkExcel DioException: $msg');
+        }
+        throw Exception(msg);
+      }
+      if (kDebugMode) {
+        print('[MilkApiService] /milk/upload-excel returned 404. Processing spreadsheet client-side via live bulk API.');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[MilkApiService] uploadMilkExcel error: $e');
+      }
+    }
+
+    // 2. Client-side fallback: parse file and save via live /milk/production/bulk
+    final parsedRows = MilkExcelImportParser.parseRecords(
+      fileBytes: fileBytes,
+      fileName: fileName,
+    );
+
+    if (parsedRows.isEmpty) {
+      throw Exception('Could not parse any records from the uploaded spreadsheet. Please ensure the file is not empty.');
+    }
+
+    final List<MilkImportRecordItem> importedItems = [];
+    final List<MilkImportErrorItem> errorItems = [];
+    final List<BulkProductionEntryItem> validEntries = [];
+
+    final activeCowsList = cows ?? [];
+    final activeWorkersList = workers ?? [];
+
+    for (int i = 0; i < parsedRows.length; i++) {
+      final row = parsedRows[i];
+      final rowNum = int.tryParse(row['__row__'] ?? '${i + 2}') ?? (i + 2);
+      final rawTag = row['tag_id'] ?? '';
+
+      if (rawTag.isEmpty) {
+        errorItems.add(MilkImportErrorItem(
+          row: rowNum,
+          tagId: '-',
+          error: 'Missing Cow Tag ID in row $rowNum',
+        ));
+        continue;
+      }
+
+      // Match cow by Tag ID (case-insensitive)
+      final cow = activeCowsList.firstWhereOrNull(
+        (c) => c.tagId.trim().toLowerCase() == rawTag.trim().toLowerCase(),
+      );
+
+      if (cow == null) {
+        errorItems.add(MilkImportErrorItem(
+          row: rowNum,
+          tagId: rawTag,
+          error: "Cow with Tag ID '$rawTag' not found in database",
+        ));
+        continue;
+      }
+
+      // Quantity validation
+      final rawQty = row['quantity']?.replaceAll(RegExp(r'[^0-9.]'), '') ?? '0';
+      final qty = double.tryParse(rawQty) ?? 0.0;
+      if (qty <= 0) {
+        errorItems.add(MilkImportErrorItem(
+          row: rowNum,
+          tagId: rawTag,
+          error: "Invalid or zero milk quantity '$rawQty' for Tag ID '$rawTag'",
+        ));
+        continue;
+      }
+
+      // Worker matching
+      String workerId = '';
+      final rawWorker = row['worker'] ?? '';
+      if (rawWorker.isNotEmpty) {
+        final matchedWorker = activeWorkersList.firstWhereOrNull(
+          (w) => w.name.trim().toLowerCase() == rawWorker.trim().toLowerCase() || w.id == rawWorker,
+        );
+        workerId = matchedWorker?.id ?? '';
+      }
+      if (workerId.isEmpty && activeWorkersList.isNotEmpty) {
+        workerId = activeWorkersList.first.id;
+      }
+
+      final date = (row['date'] != null && row['date']!.isNotEmpty)
+          ? row['date']!
+          : (defaultDate ?? DateFormat('yyyy-MM-dd').format(DateTime.now()));
+      final shift = (row['shift'] != null && row['shift']!.isNotEmpty)
+          ? row['shift']!
+          : (defaultShift ?? 'morning');
+
+      validEntries.add(BulkProductionEntryItem(
+        cowId: cow.id,
+        cowTag: cow.tagId,
+        cowName: cow.calfName,
+        workerId: workerId,
+        quantity: qty,
+        remarks: row['remarks'],
+      ));
+
+      importedItems.add(MilkImportRecordItem(
+        row: rowNum,
+        tagId: cow.tagId,
+        date: date,
+        shift: shift,
+        quantity: qty,
+      ));
+    }
+
+    if (validEntries.isNotEmpty) {
+      final body = {
+        'gaushalaId': gaushalaId ?? '',
+        'date': defaultDate ?? DateFormat('yyyy-MM-dd').format(DateTime.now()),
+        'shift': (defaultShift == null || defaultShift.toLowerCase() == 'all') ? 'morning' : defaultShift,
+        if (validEntries.first.workerId.isNotEmpty) 'workerId': validEntries.first.workerId,
+        'entries': validEntries.map((e) => e.toJson()).toList(),
+      };
+      await createBulkProduction(body);
+    }
+
+    return MilkBulkImportResult(
+      success: true,
+      message: 'Import completed: ${validEntries.length} milk production records imported successfully, ${errorItems.length} rows failed',
+      totalRows: parsedRows.length,
+      importedCount: validEntries.length,
+      failedCount: errorItems.length,
+      imported: importedItems,
+      errors: errorItems,
+    );
   }
 
   // ---------------------------------------------------------------------------

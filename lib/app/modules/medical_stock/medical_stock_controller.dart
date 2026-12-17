@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../core/utils/responsive_layout.dart';
 import '../../core/values/permission_constants.dart';
 import '../../core/widgets/custom_snackbar.dart';
 import '../../data/models/cow_model.dart';
@@ -83,6 +84,13 @@ class FefoBatchPreview {
     required this.isFullyConsumed,
     required this.isPartiallyConsumed,
   });
+}
+
+/// Batch allocation modes for stock outward / dispensing
+enum OutwardBatchMode {
+  fefo,
+  single,
+  multi,
 }
 
 /// Centralized Controller for Veterinary / Medical Stock Management
@@ -207,6 +215,10 @@ class MedicalStockController extends GetxController {
   final RxList<FefoBatchPreview> outwardFefoPreviews = <FefoBatchPreview>[].obs;
   final RxDouble outwardRequestedQuantity = 0.0.obs;
   final RxBool outwardHasExcessStockError = false.obs;
+
+  /// Batch Allocation Mode (Auto FEFO, Single Batch, Multi Batch)
+  final Rx<OutwardBatchMode> outwardBatchMode = OutwardBatchMode.fefo.obs;
+  final Rxn<MedicalBatchModel> outwardSelectedSingleBatch = Rxn<MedicalBatchModel>();
 
   /// Manual Multi-Batch Selection Mode & per-batch allocations
   final RxBool outwardIsManualBatchMode = false.obs;
@@ -1195,7 +1207,11 @@ class MedicalStockController extends GetxController {
       );
 
       clearInwardForm();
-      switchTab(1); // Navigate to inventory list to see updated stock
+      if (Get.context != null && ResponsiveLayout.isMobile(Get.context!)) {
+        switchTab(5); // Return to Stock In/Out List on mobile
+      } else {
+        switchTab(1); // Navigate to inventory list on desktop/tablet
+      }
     } catch (e) {
       CustomSnackbar.showError(
         title: 'Stock Inward Failed',
@@ -1219,21 +1235,42 @@ class MedicalStockController extends GetxController {
       }
     }
     outwardSelectedItem.value = newItem;
+    outwardSelectedSingleBatch.value = null;
     outwardManualAllocations.clear();
     for (final c in _outwardBatchControllers.values) {
       c.dispose();
     }
     _outwardBatchControllers.clear();
-    _computeFefoPreview();
-    if (outwardIsManualBatchMode.value) {
+
+    final activeBatches = newItem != null
+        ? (newItem.fefoBatches.isNotEmpty
+            ? newItem.fefoBatches
+            : getBatchesForItem(newItem.id).where((b) => b.availableQuantity > 0 && !b.isExpired).toList())
+        : <MedicalBatchModel>[];
+
+    if (outwardBatchMode.value == OutwardBatchMode.single && activeBatches.isNotEmpty) {
+      onOutwardSingleBatchSelected(activeBatches.first);
+    } else if (outwardBatchMode.value == OutwardBatchMode.multi) {
       _populateManualAllocationsFromFefo();
+    } else {
+      _computeFefoPreview();
     }
   }
 
   void _onOutwardQuantityChanged() {
     final qty = double.tryParse(outwardQuantityController.text.trim()) ?? 0.0;
     outwardRequestedQuantity.value = qty;
-    if (!outwardIsManualBatchMode.value) {
+    if (outwardBatchMode.value == OutwardBatchMode.single) {
+      final batch = outwardSelectedSingleBatch.value;
+      if (batch != null) {
+        final key = getBatchKey(batch);
+        outwardManualAllocations.clear();
+        if (qty > 0) {
+          outwardManualAllocations[key] = qty;
+        }
+        outwardHasExcessStockError.value = qty > batch.availableQuantity;
+      }
+    } else if (!outwardIsManualBatchMode.value) {
       _computeFefoPreview();
     }
   }
@@ -1395,12 +1432,63 @@ class MedicalStockController extends GetxController {
     }
   }
 
-  void setOutwardBatchMode(bool isManual) {
-    outwardIsManualBatchMode.value = isManual;
-    if (isManual) {
-      _populateManualAllocationsFromFefo();
-    } else {
+  void setOutwardMode(OutwardBatchMode mode) {
+    outwardBatchMode.value = mode;
+    if (mode == OutwardBatchMode.fefo) {
+      outwardIsManualBatchMode.value = false;
+      outwardSelectedSingleBatch.value = null;
+      outwardManualAllocations.clear();
       _computeFefoPreview();
+    } else if (mode == OutwardBatchMode.single) {
+      outwardIsManualBatchMode.value = true;
+      final item = outwardSelectedItem.value;
+      final active = item != null
+          ? (item.fefoBatches.isNotEmpty
+              ? item.fefoBatches
+              : getBatchesForItem(item.id).where((b) => b.availableQuantity > 0 && !b.isExpired).toList())
+          : <MedicalBatchModel>[];
+      if (outwardSelectedSingleBatch.value == null && active.isNotEmpty) {
+        onOutwardSingleBatchSelected(active.first);
+      } else if (outwardSelectedSingleBatch.value != null) {
+        onOutwardSingleBatchSelected(outwardSelectedSingleBatch.value);
+      }
+    } else if (mode == OutwardBatchMode.multi) {
+      outwardIsManualBatchMode.value = true;
+      outwardSelectedSingleBatch.value = null;
+      _populateManualAllocationsFromFefo();
+    }
+  }
+
+  void onOutwardSingleBatchSelected(MedicalBatchModel? batch) {
+    outwardSelectedSingleBatch.value = batch;
+    if (batch != null) {
+      outwardIsManualBatchMode.value = true;
+      final qty = double.tryParse(outwardQuantityController.text.trim()) ?? 0.0;
+      final key = getBatchKey(batch);
+      outwardManualAllocations.clear();
+      for (final c in _outwardBatchControllers.values) {
+        c.clear();
+      }
+      if (qty > 0) {
+        outwardManualAllocations[key] = qty;
+        outwardRequestedQuantity.value = qty;
+        outwardHasExcessStockError.value = qty > batch.availableQuantity;
+      } else {
+        outwardRequestedQuantity.value = 0.0;
+        outwardHasExcessStockError.value = false;
+      }
+    } else {
+      outwardIsManualBatchMode.value = false;
+      outwardManualAllocations.clear();
+      _computeFefoPreview();
+    }
+  }
+
+  void setOutwardBatchMode(bool isManual) {
+    if (isManual) {
+      setOutwardMode(OutwardBatchMode.multi);
+    } else {
+      setOutwardMode(OutwardBatchMode.fefo);
     }
   }
 
@@ -1471,6 +1559,8 @@ class MedicalStockController extends GetxController {
     outwardDate.value = DateTime.now();
     outwardFefoPreviews.clear();
     outwardHasExcessStockError.value = false;
+    outwardBatchMode.value = OutwardBatchMode.fefo;
+    outwardSelectedSingleBatch.value = null;
     outwardIsManualBatchMode.value = false;
     outwardManualAllocations.clear();
     for (final c in _outwardBatchControllers.values) {
@@ -1500,6 +1590,17 @@ class MedicalStockController extends GetxController {
             : 'Please enter a positive quantity to dispense.',
       );
       return null;
+    }
+
+    if (outwardBatchMode.value == OutwardBatchMode.single && outwardSelectedSingleBatch.value != null) {
+      final b = outwardSelectedSingleBatch.value!;
+      if (reqQty > b.availableQuantity) {
+        CustomSnackbar.showError(
+          title: 'Insufficient Batch Stock',
+          message: 'Requested quantity ($reqQty ${item.unit}) exceeds available batch stock (${b.availableQuantity.toStringAsFixed(0)} ${item.unit}).',
+        );
+        return null;
+      }
     }
 
     final availStock = outwardItemAvailableStock;
@@ -1561,6 +1662,9 @@ class MedicalStockController extends GetxController {
       final response = await _apiService.recordMedicalStockOutward(request);
       await refreshAllData(showLoader: false);
       clearOutwardForm();
+      if (Get.context != null && ResponsiveLayout.isMobile(Get.context!)) {
+        switchTab(5); // Return to Stock In/Out List on mobile
+      }
       return response;
     } catch (e) {
       CustomSnackbar.showError(

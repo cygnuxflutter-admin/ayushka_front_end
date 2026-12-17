@@ -86,7 +86,7 @@ class AddCowScreen extends GetView<AddCowController> {
   Widget _buildTabletScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(controller.isEditMode ? 'Edit Cattle' : 'Add Cow'),
+        title: Obx(() => Text(controller.isEditMode ? 'Edit Cattle' : 'Add Cow')),
         actions: const [
           NotificationBellWidget(),
         ],
@@ -113,30 +113,23 @@ class AddCowScreen extends GetView<AddCowController> {
   // MOBILE SCAFFOLD
   // -------------------------------------------------------------------
   Widget _buildMobileScaffold(BuildContext context) {
-    final canPop = Navigator.canPop(context);
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
         appBar: AppBar(
-          title: Text(controller.isEditMode ? 'Edit Cattle' : 'Add Cow'),
-          leading: canPop
-              ? IconButton(
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  onPressed: () => Navigator.of(context).pop(),
-                )
-              : null,
-          actions: const [
-            NotificationBellWidget(),
-          ],
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Back',
+            onPressed: () {
+              if (Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+              } else {
+                Get.offAllNamed(AppRoutes.cows);
+              }
+            },
+          ),
+          title: Obx(() => Text(controller.isEditMode ? 'Edit Cattle' : 'Add Cow')),
         ),
-        drawer: canPop
-            ? null
-            : Obx(
-                () => MobileDrawer(
-                  currentUser: controller.currentUser.value,
-                  onLogout: controller.logout,
-                ),
-              ),
         body: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
           child: _buildFormContent(context, crossAxisCount: 1),
@@ -1063,7 +1056,7 @@ class AddCowScreen extends GetView<AddCowController> {
       searchable: false,
       selectedValue: () => controller.selectedShed.value,
       items: controller.sheds,
-      itemLabel: (s) => s.shedNumber.isNotEmpty ? '${s.shedName} (${s.shedNumber})' : s.shedName,
+      itemLabel: (s) => s.display,
       onSelected: (s) => controller.selectedShed.value = s,
       onClear: () => controller.selectedShed.value = null,
     );
@@ -1218,36 +1211,61 @@ class AddCowScreen extends GetView<AddCowController> {
   // -------------------------------------------------------------------
   Widget _buildActionButtons(BuildContext context, {bool isSingleColumn = false}) {
     if (isSingleColumn) {
-      return Row(
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            flex: 1,
-            child: CustomButton(
-              text: 'Cancel',
-              variant: ButtonVariant.outlined,
-              height: 44,
-              onPressed: controller.cancelForm,
-            ),
+          Row(
+            children: [
+              Expanded(
+                flex: 1,
+                child: CustomButton(
+                  text: 'Cancel',
+                  variant: ButtonVariant.outlined,
+                  height: 44,
+                  onPressed: controller.cancelForm,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: Obx(
+                  () => CustomButton(
+                    text: controller.isEditMode ? 'Update Cattle' : 'Add Cow',
+                    icon: controller.isEditMode ? PhosphorIconsRegular.check : PhosphorIconsRegular.plus,
+                    isLoading: controller.isSubmitting.value,
+                    height: 44,
+                    onPressed: (controller.isSubmitting.value || controller.isSubmittingAddAnother.value)
+                        ? null
+                        : () => controller.submitAddCow(addAnother: false),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: Obx(
+          if (!controller.isEditMode) ...[
+            const SizedBox(height: 10),
+            Obx(
               () => CustomButton(
-                text: controller.isEditMode ? 'Update Cattle' : 'Add Cow',
-                icon: controller.isEditMode ? PhosphorIconsRegular.check : PhosphorIconsRegular.plus,
-                isLoading: controller.isSubmitting.value,
+                text: 'Save & Add Another',
+                icon: PhosphorIconsRegular.plusCircle,
+                variant: ButtonVariant.outlined,
+                isLoading: controller.isSubmittingAddAnother.value,
                 height: 44,
-                onPressed: controller.isSubmitting.value ? null : controller.submitAddCow,
+                onPressed: (controller.isSubmitting.value || controller.isSubmittingAddAnother.value)
+                    ? null
+                    : () => controller.submitAddCow(addAnother: true),
               ),
             ),
-          ),
+          ],
         ],
       );
     }
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    return Wrap(
+      spacing: 14,
+      runSpacing: 10,
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         CustomButton(
           text: 'Cancel',
@@ -1256,7 +1274,20 @@ class AddCowScreen extends GetView<AddCowController> {
           height: 44,
           onPressed: controller.cancelForm,
         ),
-        const SizedBox(width: 16),
+        if (!controller.isEditMode)
+          Obx(
+            () => CustomButton(
+              text: 'Save & Add Another',
+              icon: PhosphorIconsRegular.plusCircle,
+              variant: ButtonVariant.outlined,
+              isLoading: controller.isSubmittingAddAnother.value,
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              onPressed: (controller.isSubmitting.value || controller.isSubmittingAddAnother.value)
+                  ? null
+                  : () => controller.submitAddCow(addAnother: true),
+            ),
+          ),
         Obx(
           () => CustomButton(
             text: controller.isEditMode ? 'Update Cattle' : 'Add Cow',
@@ -1264,7 +1295,9 @@ class AddCowScreen extends GetView<AddCowController> {
             isLoading: controller.isSubmitting.value,
             width: 170,
             height: 44,
-            onPressed: controller.isSubmitting.value ? null : controller.submitAddCow,
+            onPressed: (controller.isSubmitting.value || controller.isSubmittingAddAnother.value)
+                ? null
+                : () => controller.submitAddCow(addAnother: false),
           ),
         ),
       ],

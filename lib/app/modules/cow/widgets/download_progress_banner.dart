@@ -25,15 +25,23 @@ class DownloadProgressBanner extends StatelessWidget {
         return const SizedBox.shrink();
       }
 
-      final isDownloading = controller.isDownloadingTemplate.value;
-      final isSuccess = controller.isDownloadSuccess.value;
-      final progress = controller.downloadProgress.value;
-      final downloadedBytes = controller.downloadedBytes.value;
-      final totalBytes = controller.totalDownloadBytes.value;
+      final isDownloading = controller.isDownloadingTemplate.value || controller.isExportingExcel.value;
+      final isSuccess = controller.isDownloadSuccess.value || controller.isExportSuccess.value;
+      final progress = controller.isExportingExcel.value
+          ? controller.exportProgress.value
+          : controller.downloadProgress.value;
+      final downloadedBytes = controller.isExportingExcel.value
+          ? controller.exportDownloadedBytes.value
+          : controller.downloadedBytes.value;
+      final totalBytes = controller.isExportingExcel.value
+          ? controller.exportTotalBytes.value
+          : controller.totalDownloadBytes.value;
 
       final downloadedStr = controller.formatBytes(downloadedBytes);
       final totalStr = totalBytes > 0 ? controller.formatBytes(totalBytes) : downloadedStr;
       final percentInt = (progress * 100).toInt().clamp(0, 100);
+      final bannerTitle = controller.downloadBannerTitle.value;
+      final bannerFileName = controller.downloadBannerFileName.value;
 
       return AnimatedSlide(
         duration: const Duration(milliseconds: 300),
@@ -91,8 +99,8 @@ class DownloadProgressBanner extends StatelessWidget {
                         children: [
                           Text(
                             isSuccess
-                                ? 'Template Downloaded ($downloadedStr)'
-                                : 'Downloading Template ($percentInt%)',
+                                ? '$bannerTitle ($downloadedStr)'
+                                : '$bannerTitle ($percentInt%)',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -102,7 +110,7 @@ class DownloadProgressBanner extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             isSuccess
-                                ? 'cow_import_template.xlsx ready'
+                                ? '$bannerFileName ready'
                                 : '$downloadedStr / $totalStr',
                             style: const TextStyle(
                               fontSize: 11,

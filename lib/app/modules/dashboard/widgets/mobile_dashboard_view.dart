@@ -3,22 +3,20 @@ import 'package:get/get.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../core/values/app_colors.dart';
 import '../../../core/values/permission_constants.dart';
-import '../../../data/models/dashboard_alerts_model.dart';
 import '../../../data/services/gaushala_session_service.dart';
 import '../../../data/services/permission_service.dart';
+import '../../../data/services/storage_service.dart';
 import '../../../routes/app_routes.dart';
 import '../dashboard_controller.dart';
-import 'administer_dose_quick_dialog.dart';
-import 'quick_medical_inward_dialog.dart';
 import 'unassigned_shed_alert_card.dart';
 
 /// Purpose-built Mobile Dashboard view for Ayushka Cattle Management Portal.
 /// Features:
-/// 1. Compact Hero Header with zero overflow bugs
+/// 1. Compact Hero Header with zero overflow bugs & live warning notification button
 /// 2. Compact Daily Data Telemetry (Milk, Herd, Treatments, Fridge)
-/// 3. Prominent Daily Operations Menu (Cattle, Milk, Treatments, Medical Stock, Feed, Sheds)
-/// 4. Compact Smart Alerts Hub with inline quick actions
-/// 5. Strict omission of Web-only Master Catalogs
+/// 3. Prominent Daily Operations Menu (Cattle, Milk, Treatments, Medical Stock, Feed)
+/// 4. Warnings and alerts routed through notification bell and interactive notifications
+/// 5. Strict omission of Web-only Master Catalogs (including Barn Sheds master)
 class MobileDashboardView extends StatelessWidget {
   final DashboardController controller;
 
@@ -45,45 +43,6 @@ class MobileDashboardView extends StatelessWidget {
     }
   }
 
-  void _openAdministerDoseDialog(BuildContext context, TreatmentAlertItem alert) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AdministerDoseQuickDialog(
-        alert: alert,
-        defaultDoctorName: controller.currentUser.value?.name,
-        onConfirm: controller.administerTreatmentDose,
-      ),
-    );
-  }
-
-  void _openQuickMedicalInwardDialog(
-    BuildContext context, {
-    MedicalLowStockAlertItem? lowStockItem,
-    MedicalExpiringAlertItem? expiringItem,
-  }) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => QuickMedicalInwardDialog(
-        lowStockItem: lowStockItem,
-        expiringItem: expiringItem,
-        onConfirm: controller.quickMedicalInward,
-      ),
-    );
-  }
-
-  void _openQuickFeedInwardDialog(BuildContext context, FeedStockAlertItem alert) {
-    Get.toNamed(
-      AppRoutes.feedTransactions,
-      arguments: {
-        'type': 'INWARD',
-        'itemId': alert.itemId,
-        'itemName': alert.itemName,
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -91,9 +50,9 @@ class MobileDashboardView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. Compact Mobile Station Banner
+        // 1. Compact Mobile Station Banner with Live Warning Notification Button
         _buildCompactHeroBanner(context, isDark),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
 
         // 1.5. Dynamic Housing Alert: Cattle Without Assigned Shed
         Obx(
@@ -112,12 +71,8 @@ class MobileDashboardView extends StatelessWidget {
         _buildDailyTelemetrySection(context, isDark),
         const SizedBox(height: 18),
 
-        // 3. Prominent Daily Operations Menu ("moblie dashborad ma manu show thava joye")
-        _buildDailyOperationsMenu(context, isDark),
-        const SizedBox(height: 18),
-
-        // 4. Compact Alerts Hub ("alret set kari aapi shake thoda place par")
-        _buildCompactAlertsHub(context, isDark),
+        // 3. Complete App Modules Launcher ("App Na Menu")
+        _buildAppModulesSection(context, isDark),
         const SizedBox(height: 24),
       ],
     );
@@ -134,9 +89,9 @@ class MobileDashboardView extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         gradient: LinearGradient(
           colors: isDark
               ? [const Color(0xFF132B1A), const Color(0xFF1A3B24)]
@@ -147,8 +102,8 @@ class MobileDashboardView extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF1B432A).withValues(alpha: isDark ? 0.35 : 0.2),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -159,50 +114,50 @@ class MobileDashboardView extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 6,
-                      height: 6,
+                      width: 5.5,
+                      height: 5.5,
                       decoration: const BoxDecoration(
                         color: Color(0xFF10B981),
                         shape: BoxShape.circle,
                       ),
                     ),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: 4.5),
                     const Text(
                       'ONLINE',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 9.5,
+                        fontSize: 9,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF59E0B).withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(PhosphorIconsRegular.clockCountdown, size: 11, color: Color(0xFFFBBF24)),
-                      const SizedBox(width: 5),
+                      const Icon(PhosphorIconsRegular.clockCountdown, size: 10.5, color: Color(0xFFFBBF24)),
+                      const SizedBox(width: 4.5),
                       Flexible(
                         child: Text(
                           _getActiveShift(),
@@ -210,7 +165,7 @@ class MobileDashboardView extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Color(0xFFFDE68A),
-                            fontSize: 10,
+                            fontSize: 9.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -221,85 +176,104 @@ class MobileDashboardView extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
 
           // Greeting & Station
           Text(
             '${_getGreeting()}, $userName! 👋',
             style: const TextStyle(
-              fontSize: 19,
+              fontSize: 16,
               fontWeight: FontWeight.w900,
               color: Colors.white,
               letterSpacing: -0.3,
             ),
           ),
-          const SizedBox(height: 3),
-          Obx(
-            () => Text(
-              '${gaushalaService?.selectedGaushalaName ?? "Ayushka Station"} • Smart Wellness',
+          if (gaushalaService != null)
+            Obx(
+              () => Text(
+                '${gaushalaService.selectedGaushalaName} • Smart Wellness',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.white.withValues(alpha: 0.8),
+                ),
+              ),
+            )
+          else
+            Text(
+              'Ayushka Station • Smart Wellness',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 11,
                 color: Colors.white.withValues(alpha: 0.8),
               ),
             ),
-          ),
 
-          // Attention badge if alerts exist (Wrapped with Flexible to avoid overflow!)
+          // Warning notification chip: Tapping opens the slide-over notification drawer
           Obx(() {
-            final totalAlerts = controller.alertCounts.value.totalAlerts;
+            final totalAlerts = controller.alertCounts.value.totalAlerts + controller.unassignedShedCows.length;
             final critical = controller.alertCounts.value.criticalCases;
             if (totalAlerts == 0) return const SizedBox.shrink();
 
-            return Container(
-              margin: const EdgeInsets.only(top: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.28),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: const Color(0xFFFBBF24).withValues(alpha: 0.7),
-                  width: 1.0,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFBBF24),
-                      shape: BoxShape.circle,
-                    ),
+            return InkWell(
+              onTap: () => Get.toNamed(AppRoutes.notifications),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                margin: const EdgeInsets.only(top: 7),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.32),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: const Color(0xFFFBBF24).withValues(alpha: 0.8),
+                    width: 1.0,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: RichText(
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      text: TextSpan(
-                        style: const TextStyle(color: Colors.white, fontSize: 11),
-                        children: [
-                          const TextSpan(
-                            text: 'ATTENTION: ',
-                            style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFFDE68A)),
-                          ),
-                          TextSpan(text: '$totalAlerts active alerts require review'),
-                          if (critical > 0)
-                            TextSpan(
-                              text: ' ($critical critical)',
-                              style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFFCA5A5)),
-                            ),
-                        ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFBBF24),
+                        shape: BoxShape.circle,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: RichText(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        text: TextSpan(
+                          style: const TextStyle(color: Colors.white, fontSize: 10),
+                          children: [
+                            const TextSpan(
+                              text: 'WARNING: ',
+                              style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFFDE68A)),
+                            ),
+                            TextSpan(text: '$totalAlerts active warnings • Tap to view'),
+                            if (critical > 0)
+                              TextSpan(
+                                text: ' ($critical critical)',
+                                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFFCA5A5)),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 14,
+                      color: Color(0xFFFDE68A),
+                    ),
+                  ],
+                ),
               ),
             );
           }),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // Fast Action Buttons Row
           Row(
@@ -312,7 +286,7 @@ class MobileDashboardView extends StatelessWidget {
                   onTap: () => Get.toNamed(AppRoutes.addCow),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: _MobileHeroButton(
                   icon: PhosphorIconsRegular.dropHalfBottom,
@@ -477,161 +451,234 @@ class MobileDashboardView extends StatelessWidget {
   }
 
   // -------------------------------------------------------------
-  // 3. PROMINENT DAILY OPERATIONS MENU ("moblie dashborad ma manu show thava joye")
-  //    (Strictly NO Master items: Roles, Users, Breeds, Types, Gaushalas Master are hidden)
+  // 3. COMPLETE APP MODULES HUB ("App Na Menu")
   // -------------------------------------------------------------
-  Widget _buildDailyOperationsMenu(BuildContext context, bool isDark) {
-    final perm = Get.isRegistered<PermissionService>() ? Get.find<PermissionService>() : null;
-    final bool isAdminUser = perm?.isAdmin == true;
-    bool hasAccess(String m, String s) =>
-        isAdminUser || (perm != null && perm.hasMenuAccess(m, s));
-    bool hasAnyAccess(String m, List<String> subs) =>
-        isAdminUser || (perm != null && perm.hasAnyMenuAccess(m, subs));
-    bool isModVisible(String m) =>
-        isAdminUser || (perm != null && perm.isModuleVisible(m));
+  Widget _buildAppModulesSection(BuildContext context, bool isDark) {
+    return Obx(() {
+      final perm = Get.isRegistered<PermissionService>() ? Get.find<PermissionService>() : null;
+      final activeUser = controller.currentUser.value ??
+          (Get.isRegistered<StorageService>() ? Get.find<StorageService>().getUser() : null);
+      final bool isSuperAdminUser = activeUser?.isSuperAdmin ?? (perm != null ? perm.isSuperAdmin : false);
+      final bool isAdminUser = isSuperAdminUser || (activeUser?.isAdmin ?? false) || (perm != null && perm.isAdmin);
+      bool hasAccess(String m, String s) =>
+          isAdminUser || (perm != null && perm.hasMenuAccess(m, s));
+      bool hasAnyAccess(String m, List<String> subs) =>
+          isAdminUser || (perm != null && perm.hasAnyMenuAccess(m, subs));
+      bool isModVisible(String m) =>
+          isAdminUser || (perm != null && perm.isModuleVisible(m));
 
-    final List<_MobileMenuItemData> menuItems = [];
+      // Read reactive stats safely inside Obx
+      final cattleCount = controller.registeredCattleCount.value;
+      final milkProduced = controller.todayMilkProduced.value;
+      final alerts = controller.alertCounts.value;
+      final criticalCases = alerts.criticalCases;
+      final treatmentDoses = alerts.treatmentDueDoses;
+      final repeatHeats = controller.repeatHeatAlerts.length;
+      final activeHeats = controller.activeHeats.length;
+      final pendingPDs = controller.pendingPDMatings.length;
+      final repeatBreeders = controller.repeatBreederAlerts.length;
+      final lowFeed = alerts.lowFeedStock;
+      final lowMeds = alerts.lowMedicalStock;
+      final expMeds = alerts.expiringMedicines;
 
-    // 1. Cattle Herd
-    if (isModVisible(PermissionModules.cow) &&
-        hasAnyAccess(PermissionModules.cow, [
-          PermissionSubModules.cowList,
-          PermissionSubModules.shedTransfer,
-        ])) {
-      menuItems.add(
-        _MobileMenuItemData(
-          title: 'Cattle Herd',
-          subtitle: 'Herd list, ear tags & add',
-          icon: PhosphorIconsRegular.cow,
-          color: const Color(0xFF10B981),
-          route: AppRoutes.cows,
-          badgeTextBuilder: () {
-            final count = controller.registeredCattleCount.value;
-            return count > 0 ? '$count Cattle' : null;
-          },
-        ),
+      // Section 1: Daily Farm Operations
+      final List<_MobileMenuItemData> operationItems = [];
+
+      // 1.1 Cattle Herd
+      if (isModVisible(PermissionModules.cow) &&
+          hasAnyAccess(PermissionModules.cow, [
+            PermissionSubModules.cowList,
+            PermissionSubModules.shedTransfer,
+          ])) {
+        operationItems.add(
+          _MobileMenuItemData(
+            title: 'Cattle Herd',
+            subtitle: 'Herd list, ear tags & add',
+            icon: PhosphorIconsRegular.cow,
+            color: const Color(0xFF10B981),
+            route: AppRoutes.cows,
+            badge: cattleCount > 0 ? '$cattleCount Cattle' : null,
+          ),
+        );
+      }
+
+      // 1.1.5 Shed Cattle
+      if (isModVisible(PermissionModules.shed) &&
+          hasAnyAccess(PermissionModules.shed, [
+            PermissionSubModules.shedList,
+            PermissionSubModules.shedTransfer,
+          ])) {
+        operationItems.add(
+          _MobileMenuItemData(
+            title: 'Shed Cattle',
+            subtitle: 'Shed-wise herd distribution',
+            icon: PhosphorIconsRegular.warehouse,
+            color: const Color(0xFF0D9488),
+            route: AppRoutes.shedCows,
+            badge: 'SHEDS',
+          ),
+        );
+      }
+
+      // 1.2 Milk Production
+      if (isModVisible(PermissionModules.milkMgmt) &&
+          hasAnyAccess(PermissionModules.milkMgmt, [
+            PermissionSubModules.milkProduction,
+            PermissionSubModules.milkDistribution,
+          ])) {
+        operationItems.add(
+          _MobileMenuItemData(
+            title: 'Milk Production',
+            subtitle: 'Daily yields & distribution',
+            icon: PhosphorIconsRegular.dropHalfBottom,
+            color: const Color(0xFFF59E0B),
+            route: AppRoutes.milk,
+            badge: milkProduced > 0 ? '${milkProduced.toStringAsFixed(1)}L Today' : 'LIVE',
+          ),
+        );
+      }
+
+      // 1.3 Cattle Treatment
+      if (isModVisible(PermissionModules.treatment) &&
+          hasAnyAccess(PermissionModules.treatment, [
+            PermissionSubModules.treatmentList,
+            PermissionSubModules.doseSchedule,
+          ])) {
+        operationItems.add(
+          _MobileMenuItemData(
+            title: 'Cattle Treatment',
+            subtitle: 'Prescriptions & vet triage',
+            icon: PhosphorIconsRegular.firstAidKit,
+            color: const Color(0xFFEF4444),
+            route: AppRoutes.treatments,
+            badge: criticalCases > 0
+                ? '$criticalCases Critical'
+                : (treatmentDoses > 0 ? '$treatmentDoses Due' : 'DOSES'),
+          ),
+        );
+      }
+
+      // 1.4 Heat Monitoring
+      if (isModVisible(PermissionModules.cowHeat) &&
+          hasAnyAccess(PermissionModules.cowHeat, [PermissionSubModules.heatList])) {
+        operationItems.add(
+          _MobileMenuItemData(
+            title: 'Heat Monitoring',
+            subtitle: 'Estrus cycles & detection',
+            icon: PhosphorIconsRegular.fire,
+            color: const Color(0xFFF97316),
+            route: AppRoutes.heats,
+            badge: repeatHeats > 0
+                ? '$repeatHeats Repeat'
+                : (activeHeats > 0 ? '$activeHeats In Heat' : 'ESTRUS'),
+          ),
+        );
+      }
+
+      // 1.5 Mating & Breeding
+      if (isModVisible(PermissionModules.cowMating) &&
+          hasAnyAccess(PermissionModules.cowMating, [PermissionSubModules.matingList])) {
+        operationItems.add(
+          _MobileMenuItemData(
+            title: 'Mating & Breeding',
+            subtitle: 'AI insemination & PD check',
+            icon: PhosphorIconsRegular.heartStraight,
+            color: const Color(0xFFEC4899),
+            route: AppRoutes.matings,
+            badge: pendingPDs > 0
+                ? '$pendingPDs PD Due'
+                : (repeatBreeders > 0 ? '$repeatBreeders Repeat' : 'AI/PD'),
+          ),
+        );
+      }
+
+      // Section 2: Farm Stock & Inventory (Master Catalogs like Barn Sheds belong in Master management)
+      final List<_MobileMenuItemData> stockItems = [];
+
+      // 2.1 Feed Transactions
+      if (isModVisible(PermissionModules.feedStock) &&
+          hasAccess(PermissionModules.feedStock, PermissionSubModules.stockTransaction)) {
+        stockItems.add(
+          _MobileMenuItemData(
+            title: 'Feed Transactions',
+            subtitle: 'Fodder stock inward/outward',
+            icon: PhosphorIconsRegular.arrowsLeftRight,
+            color: const Color(0xFF06B6D4),
+            route: AppRoutes.feedTransactions,
+            badge: lowFeed > 0 ? '$lowFeed Low' : 'FEEDS',
+          ),
+        );
+      }
+
+      // 2.2 Medical Stock
+      if (isModVisible(PermissionModules.medicalStock) &&
+          hasAnyAccess(PermissionModules.medicalStock, [
+            PermissionSubModules.medicalItems,
+            PermissionSubModules.stockTransaction,
+          ])) {
+        final totalMedAlerts = lowMeds + expMeds;
+        stockItems.add(
+          _MobileMenuItemData(
+            title: 'Medical Stock',
+            subtitle: 'Pharmacy, inward & expiry',
+            icon: PhosphorIconsRegular.pill,
+            color: const Color(0xFF8B5CF6),
+            route: AppRoutes.medicalStock,
+            badge: totalMedAlerts > 0 ? '$totalMedAlerts Alerts' : 'FEFO',
+          ),
+        );
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (operationItems.isNotEmpty) ...[
+            _buildCategoryHeader(
+              icon: PhosphorIconsRegular.cow,
+              title: 'Daily Farm Operations',
+              count: operationItems.length,
+              isDark: isDark,
+            ),
+            const SizedBox(height: 10),
+            _buildMenuGrid(operationItems, isDark),
+            const SizedBox(height: 18),
+          ],
+
+          if (stockItems.isNotEmpty) ...[
+            _buildCategoryHeader(
+              icon: PhosphorIconsRegular.package,
+              title: 'Inventory & Stock',
+              count: stockItems.length,
+              isDark: isDark,
+            ),
+            const SizedBox(height: 10),
+            _buildMenuGrid(stockItems, isDark),
+            const SizedBox(height: 18),
+          ],
+        ],
       );
-    }
+    });
+  }
 
-    // 2. Milk Production & Dispatch
-    if (isModVisible(PermissionModules.milkMgmt) &&
-        hasAnyAccess(PermissionModules.milkMgmt, [
-          PermissionSubModules.milkProduction,
-          PermissionSubModules.milkDistribution,
-        ])) {
-      menuItems.add(
-        _MobileMenuItemData(
-          title: 'Milk Production',
-          subtitle: 'Daily yields & distribution',
-          icon: PhosphorIconsRegular.dropHalfBottom,
-          color: const Color(0xFFF59E0B),
-          route: AppRoutes.milk,
-          badgeTextBuilder: () {
-            final milk = controller.todayMilkProduced.value;
-            return milk > 0 ? '${milk.toStringAsFixed(1)}L Today' : null;
-          },
-        ),
-      );
-    }
-
-    // 3. Treatments & Health
-    if (isModVisible(PermissionModules.treatment) &&
-        hasAnyAccess(PermissionModules.treatment, [
-          PermissionSubModules.treatmentList,
-          PermissionSubModules.doseSchedule,
-        ])) {
-      menuItems.add(
-        _MobileMenuItemData(
-          title: 'Cattle Treatment & Veterinary',
-          subtitle: 'Prescriptions & vet triage',
-          icon: PhosphorIconsRegular.firstAidKit,
-          color: const Color(0xFFEF4444),
-          route: AppRoutes.treatments,
-          badgeTextBuilder: () {
-            final critical = controller.alertCounts.value.criticalCases;
-            final doses = controller.alertCounts.value.treatmentDueDoses;
-            if (critical > 0) return '$critical Critical';
-            if (doses > 0) return '$doses Due';
-            return null;
-          },
-        ),
-      );
-    }
-
-    // 4. Pharmacy & Medical Stock
-    if (isModVisible(PermissionModules.medicalStock) &&
-        hasAnyAccess(PermissionModules.medicalStock, [
-          PermissionSubModules.medicalItems,
-          PermissionSubModules.stockTransaction,
-        ])) {
-      menuItems.add(
-        _MobileMenuItemData(
-          title: 'Medical Stock',
-          subtitle: 'Pharmacy, inward & expiry',
-          icon: PhosphorIconsRegular.pill,
-          color: const Color(0xFF8B5CF6),
-          route: AppRoutes.medicalStock,
-          badgeTextBuilder: () {
-            final low = controller.alertCounts.value.lowMedicalStock;
-            final exp = controller.alertCounts.value.expiringMedicines;
-            final total = low + exp;
-            return total > 0 ? '$total Alerts' : null;
-          },
-        ),
-      );
-    }
-
-    // 5. Feed Stock Transactions
-    if (isModVisible(PermissionModules.feedStock) &&
-        hasAccess(PermissionModules.feedStock, PermissionSubModules.stockTransaction)) {
-      menuItems.add(
-        _MobileMenuItemData(
-          title: 'Feed Transactions',
-          subtitle: 'Fodder stock inward/outward',
-          icon: PhosphorIconsRegular.arrowsLeftRight,
-          color: const Color(0xFF06B6D4),
-          route: AppRoutes.feedTransactions,
-          badgeTextBuilder: () {
-            final low = controller.alertCounts.value.lowFeedStock;
-            return low > 0 ? '$low Low' : null;
-          },
-        ),
-      );
-    }
-
-    // 6. Barn Sheds & Transfers
-    if (isModVisible(PermissionModules.shed) &&
-        hasAnyAccess(PermissionModules.shed, [
-          PermissionSubModules.shedList,
-          PermissionSubModules.shedTransfer,
-        ])) {
-      menuItems.add(
-        _MobileMenuItemData(
-          title: 'Barn Sheds',
-          subtitle: 'Shed capacity & transfer',
-          icon: PhosphorIconsRegular.warehouse,
-          color: const Color(0xFF3B82F6),
-          route: AppRoutes.sheds,
-          badgeTextBuilder: () => null,
-        ),
-      );
-    }
-
-    if (menuItems.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildCategoryHeader({
+    required IconData icon,
+    required String title,
+    required int count,
+    required bool isDark,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Row(
           children: [
             Icon(
-              PhosphorIconsRegular.gridFour,
+              icon,
               size: 16,
               color: AppColors.primary,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 7),
             Text(
-              'Daily Operations Menu',
+              title,
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.bold,
@@ -640,501 +687,49 @@ class MobileDashboardView extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-
-        // Grid of Operations Tiles
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: menuItems.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 1.55,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: isDark ? 0.2 : 0.1),
+            borderRadius: BorderRadius.circular(10),
           ),
-          itemBuilder: (context, index) {
-            final item = menuItems[index];
-            return _MobileMenuItemTile(
-              data: item,
-              isDark: isDark,
-              onTap: () => Get.toNamed(item.route),
-            );
-          },
+          child: Text(
+            '$count items',
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: AppColors.primary,
+            ),
+          ),
         ),
       ],
     );
   }
 
-  // -------------------------------------------------------------
-  // 4. COMPACT ALERTS HUB ("alret set kari aapi shake thoda place par")
-  // -------------------------------------------------------------
-  Widget _buildCompactAlertsHub(BuildContext context, bool isDark) {
-    return Obx(() {
-      final tabIndex = controller.selectedTabIndex.value;
-      final counts = controller.alertCounts.value;
-      final total = counts.totalAlerts;
-
-      final tabs = [
-        _AlertCategoryTab(
-          index: 0,
-          label: 'Treatments',
-          count: counts.treatmentDueDoses > 0 ? counts.treatmentDueDoses : counts.criticalCases,
-          icon: PhosphorIconsRegular.firstAidKit,
-          color: const Color(0xFFEF4444),
-        ),
-        _AlertCategoryTab(
-          index: 1,
-          label: 'Milk Drops',
-          count: counts.milkVariances,
-          icon: PhosphorIconsRegular.dropHalfBottom,
-          color: const Color(0xFFF59E0B),
-        ),
-        _AlertCategoryTab(
-          index: 2,
-          label: 'Pharmacy',
-          count: counts.lowMedicalStock + counts.expiringMedicines,
-          icon: PhosphorIconsRegular.pill,
-          color: const Color(0xFF8B5CF6),
-        ),
-        _AlertCategoryTab(
-          index: 3,
-          label: 'Feed Stock',
-          count: counts.lowFeedStock,
-          icon: PhosphorIconsRegular.plant,
-          color: const Color(0xFF10B981),
-        ),
-      ];
-
-      return Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isDark ? AppColors.borderDark : AppColors.borderLight,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      PhosphorIconsRegular.bellSimpleRinging,
-                      size: 16,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'Smart Alerts Hub',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                  decoration: BoxDecoration(
-                    color: total > 0
-                        ? const Color(0xFFEF4444).withValues(alpha: 0.12)
-                        : const Color(0xFF10B981).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    total > 0 ? '$total Pending' : 'All Clear',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: total > 0 ? const Color(0xFFEF4444) : const Color(0xFF10B981),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            // Horizontal Category Selector Chips
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: tabs.map((t) {
-                  final isSelected = tabIndex == t.index;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: InkWell(
-                      onTap: () => controller.changeTab(t.index),
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? t.color.withValues(alpha: isDark ? 0.25 : 0.15)
-                              : (isDark ? Colors.white.withValues(alpha: 0.04) : const Color(0xFFF1F5F9)),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isSelected
-                                ? t.color
-                                : (isDark ? AppColors.borderDark : AppColors.borderLight),
-                            width: isSelected ? 1.2 : 0.8,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(t.icon, size: 13, color: isSelected ? t.color : Colors.grey),
-                            const SizedBox(width: 5),
-                            Text(
-                              t.label,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                color: isSelected
-                                    ? t.color
-                                    : (isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
-                              ),
-                            ),
-                            if (t.count > 0) ...[
-                              const SizedBox(width: 4),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                decoration: BoxDecoration(
-                                  color: t.color,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  '${t.count}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Compact Active Tab Preview
-            _buildActiveTabPreview(context, isDark, tabIndex),
-          ],
-        ),
-      );
-    });
-  }
-
-  Widget _buildActiveTabPreview(BuildContext context, bool isDark, int tabIndex) {
-    switch (tabIndex) {
-      case 0: // Treatments
-        final list = controller.treatmentAlerts;
-        if (list.isEmpty) {
-          return _buildEmptyAlertBanner('All cow doses and treatments are up to date!', isDark);
-        }
-        final top = list.take(2).toList();
-        return Column(
-          children: top.map((alert) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(PhosphorIconsRegular.firstAidKit, size: 15, color: Color(0xFFEF4444)),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Cattle ${alert.cowTag} • ${alert.diseaseName}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          '${alert.severity} • Dose ${alert.dueDoseNumber}/${alert.totalDoses}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  ElevatedButton(
-                    onPressed: () => _openAdministerDoseDialog(context, alert),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFEF4444),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                    ),
-                    child: const Text('Administer', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
-        );
-
-      case 1: // Milk
-        final list = controller.milkAlerts;
-        if (list.isEmpty) {
-          return _buildEmptyAlertBanner('Morning and evening milk yields are stable!', isDark);
-        }
-        final top = list.take(2).toList();
-        return Column(
-          children: top.map((alert) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(PhosphorIconsRegular.dropHalfBottom, size: 15, color: Color(0xFFF59E0B)),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Cattle ${alert.cowTag}: ${alert.message}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          alert.shift != null ? 'Shift: ${alert.shift}' : 'Milking Yield Variance',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Get.toNamed(AppRoutes.milk),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: const Text('View Log', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))),
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
-        );
-
-      case 2: // Pharmacy
-        final low = controller.medicalLowStock;
-        final exp = controller.medicalExpiring;
-        if (low.isEmpty && exp.isEmpty) {
-          return _buildEmptyAlertBanner('Pharmacy inventory healthy. No stock alerts.', isDark);
-        }
-        final items = <Widget>[];
-        for (final item in low.take(2)) {
-          items.add(
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFF8B5CF6).withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF8B5CF6).withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(PhosphorIconsRegular.pill, size: 15, color: Color(0xFF8B5CF6)),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.itemName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          'Stock: ${item.totalStock} ${item.unit} (Alert: ${item.minStockAlert})',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  ElevatedButton(
-                    onPressed: () => _openQuickMedicalInwardDialog(context, lowStockItem: item),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF8B5CF6),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                    ),
-                    child: const Text('Inward', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-        return Column(children: items);
-
-      case 3: // Feed
-        final list = controller.feedAlerts;
-        if (list.isEmpty) {
-          return _buildEmptyAlertBanner('Fodder & feed inventory is well stocked!', isDark);
-        }
-        final top = list.take(2).toList();
-        return Column(
-          children: top.map((alert) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(PhosphorIconsRegular.plant, size: 15, color: Color(0xFF10B981)),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          alert.itemName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          'Stock: ${alert.currentStock} ${alert.unit} (Buffer: ${alert.minStockAlert})',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  ElevatedButton(
-                    onPressed: () => _openQuickFeedInwardDialog(context, alert),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF10B981),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                    ),
-                    child: const Text('Restock', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
-        );
-
-      default:
-        return const SizedBox.shrink();
-    }
-  }
-
-  Widget _buildEmptyAlertBanner(String message, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF10B981).withValues(alpha: isDark ? 0.08 : 0.06),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.2)),
+  Widget _buildMenuGrid(List<_MobileMenuItemData> items, bool isDark) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: items.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 1.48,
       ),
-      child: Row(
-        children: [
-          const Icon(PhosphorIconsRegular.checkCircle, size: 16, color: Color(0xFF10B981)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF065F46),
-              ),
-            ),
-          ),
-        ],
-      ),
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return _MobileMenuItemTile(
+          data: item,
+          isDark: isDark,
+          onTap: () => Get.toNamed(item.route),
+        );
+      },
     );
   }
+
+
+
 }
 
 // -------------------------------------------------------------
@@ -1157,12 +752,12 @@ class _MobileHeroButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(8),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
         decoration: BoxDecoration(
           color: isPrimary ? Colors.white : Colors.white.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: isPrimary ? Colors.white : Colors.white.withValues(alpha: 0.22),
           ),
@@ -1172,17 +767,17 @@ class _MobileHeroButton extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: 15,
+              size: 14,
               color: isPrimary ? const Color(0xFF1B432A) : Colors.white,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Flexible(
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.bold,
                   color: isPrimary ? const Color(0xFF1B432A) : Colors.white,
                 ),
@@ -1296,7 +891,7 @@ class _MobileMenuItemData {
   final IconData icon;
   final Color color;
   final String route;
-  final String? Function() badgeTextBuilder;
+  final String? badge;
 
   _MobileMenuItemData({
     required this.title,
@@ -1304,9 +899,10 @@ class _MobileMenuItemData {
     required this.icon,
     required this.color,
     required this.route,
-    required this.badgeTextBuilder,
+    this.badge,
   });
 }
+
 
 class _MobileMenuItemTile extends StatelessWidget {
   final _MobileMenuItemData data;
@@ -1321,6 +917,8 @@ class _MobileMenuItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final badge = data.badge;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
@@ -1335,7 +933,7 @@ class _MobileMenuItemTile extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.025),
+              color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.025),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -1356,16 +954,8 @@ class _MobileMenuItemTile extends StatelessWidget {
                   ),
                   child: Icon(data.icon, size: 18, color: data.color),
                 ),
-                Obx(() {
-                  final badge = data.badgeTextBuilder();
-                  if (badge == null || badge.isEmpty) {
-                    return Icon(
-                      Icons.chevron_right_rounded,
-                      size: 16,
-                      color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
-                    );
-                  }
-                  return Container(
+                if (badge != null && badge.isNotEmpty)
+                  Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
                       color: data.color.withValues(alpha: 0.15),
@@ -1380,8 +970,13 @@ class _MobileMenuItemTile extends StatelessWidget {
                         color: data.color,
                       ),
                     ),
-                  );
-                }),
+                  )
+                else
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                  ),
               ],
             ),
             Column(
@@ -1416,18 +1011,3 @@ class _MobileMenuItemTile extends StatelessWidget {
   }
 }
 
-class _AlertCategoryTab {
-  final int index;
-  final String label;
-  final int count;
-  final IconData icon;
-  final Color color;
-
-  const _AlertCategoryTab({
-    required this.index,
-    required this.label,
-    required this.count,
-    required this.icon,
-    required this.color,
-  });
-}

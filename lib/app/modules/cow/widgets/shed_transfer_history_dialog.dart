@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../core/utils/file_download_helper.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/values/app_colors.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_loader.dart';
@@ -31,7 +32,7 @@ class ShedTransferHistoryDialog extends StatefulWidget {
     this.cow,
   });
 
-  /// Displays the Shed Transfer History Modal Dialog.
+  /// Displays the Shed Transfer History Modal Dialog or Screen.
   static Future<void> show({
     required BuildContext context,
     String? gaushalaId,
@@ -39,6 +40,18 @@ class ShedTransferHistoryDialog extends StatefulWidget {
     String? cowId,
     CowModel? cow,
   }) {
+    if (ResponsiveLayout.isMobile(context)) {
+      return Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ShedTransferHistoryDialog(
+            gaushalaId: gaushalaId,
+            gaushalaName: gaushalaName,
+            cowId: cowId,
+            cow: cow,
+          ),
+        ),
+      );
+    }
     return showDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -532,9 +545,117 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
     final isDark = theme.brightness == Brightness.dark;
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
-    final isMobile = screenWidth < 700;
+    final isMobile = screenWidth < 768 || ResponsiveLayout.isMobile(context);
 
-    final dialogWidth = isMobile ? screenWidth * 0.96 : 1040.0;
+    final mainContent = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!isMobile) ...[
+          // ---------------------------------------------------------
+          // HEADER BAR
+          // ---------------------------------------------------------
+          _buildHeader(context, isDark, isMobile),
+          const Divider(height: 1),
+        ],
+
+        // ---------------------------------------------------------
+        // SUMMARY STATS STRIP
+        // ---------------------------------------------------------
+        _buildStatsStrip(isDark, isMobile),
+        const Divider(height: 1),
+
+        // ---------------------------------------------------------
+        // SEARCH & FILTER BAR
+        // ---------------------------------------------------------
+        _buildFilterBar(isDark, isMobile),
+
+        // ---------------------------------------------------------
+        // ADVANCE FILTER PANEL (COLLAPSIBLE)
+        // ---------------------------------------------------------
+        if (_showAdvancedFilters) ...[
+          const Divider(height: 1),
+          _buildAdvancedFilterPanel(context, isDark, isMobile),
+        ],
+
+        // ---------------------------------------------------------
+        // ACTIVE FILTER CHIPS STRIP
+        // ---------------------------------------------------------
+        if (_hasActiveFilters) ...[
+          const Divider(height: 1),
+          _buildActiveFilterChips(isDark),
+        ],
+        const Divider(height: 1),
+
+        // ---------------------------------------------------------
+        // BODY (TABLE OR TIMELINE VIEW)
+        // ---------------------------------------------------------
+        Expanded(
+          child: _buildBody(context, isDark, isMobile),
+        ),
+
+        // ---------------------------------------------------------
+        // FOOTER & PAGINATION BAR
+        // ---------------------------------------------------------
+        const Divider(height: 1),
+        _buildFooter(context, isDark, isMobile),
+      ],
+    );
+
+    if (isMobile) {
+      final headerTitle = widget.cow != null
+          ? 'Transfer History: ${widget.cow!.tagId}'
+          : 'Shed Transfer Audit Log';
+
+      return Scaffold(
+        backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+        appBar: AppBar(
+          title: Text(
+            headerTitle,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          actions: [
+            IconButton(
+              icon: Icon(
+                _viewMode == HistoryViewMode.table
+                    ? PhosphorIconsRegular.chartLine
+                    : PhosphorIconsRegular.table,
+                size: 20,
+              ),
+              tooltip: _viewMode == HistoryViewMode.table
+                  ? 'Timeline View'
+                  : (isMobile ? 'Card View' : 'Table View'),
+              onPressed: () {
+                setState(() {
+                  _viewMode = _viewMode == HistoryViewMode.table
+                      ? HistoryViewMode.timeline
+                      : HistoryViewMode.table;
+                });
+              },
+            ),
+            IconButton(
+              icon: _isExporting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(PhosphorIconsRegular.downloadSimple, size: 20),
+              tooltip: 'Export CSV',
+              onPressed: _isExporting ? null : _exportToCsv,
+            ),
+          ],
+          elevation: 0,
+        ),
+        body: SafeArea(child: mainContent),
+      );
+    }
+
+    final dialogWidth = 1040.0;
     final dialogHeight = screenHeight * 0.90;
 
     return Dialog(
@@ -545,8 +666,8 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
           color: isDark ? AppColors.borderDark : AppColors.borderLight,
         ),
       ),
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 8 : 24,
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: 24,
         vertical: 24,
       ),
       child: ConstrainedBox(
@@ -554,57 +675,7 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
           maxWidth: dialogWidth,
           maxHeight: dialogHeight,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // ---------------------------------------------------------
-            // HEADER BAR
-            // ---------------------------------------------------------
-            _buildHeader(context, isDark, isMobile),
-            const Divider(height: 1),
-
-            // ---------------------------------------------------------
-            // SUMMARY STATS STRIP
-            // ---------------------------------------------------------
-            _buildStatsStrip(isDark, isMobile),
-            const Divider(height: 1),
-
-            // ---------------------------------------------------------
-            // SEARCH & FILTER BAR
-            // ---------------------------------------------------------
-            _buildFilterBar(isDark, isMobile),
-
-            // ---------------------------------------------------------
-            // ADVANCE FILTER PANEL (COLLAPSIBLE)
-            // ---------------------------------------------------------
-            if (_showAdvancedFilters) ...[
-              const Divider(height: 1),
-              _buildAdvancedFilterPanel(context, isDark, isMobile),
-            ],
-
-            // ---------------------------------------------------------
-            // ACTIVE FILTER CHIPS STRIP
-            // ---------------------------------------------------------
-            if (_hasActiveFilters) ...[
-              const Divider(height: 1),
-              _buildActiveFilterChips(isDark),
-            ],
-            const Divider(height: 1),
-
-            // ---------------------------------------------------------
-            // BODY (TABLE OR TIMELINE VIEW)
-            // ---------------------------------------------------------
-            Expanded(
-              child: _buildBody(context, isDark, isMobile),
-            ),
-
-            // ---------------------------------------------------------
-            // FOOTER & PAGINATION BAR
-            // ---------------------------------------------------------
-            const Divider(height: 1),
-            _buildFooter(context, isDark, isMobile),
-          ],
-        ),
+        child: mainContent,
       ),
     );
   }
@@ -831,6 +902,40 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
     final currentShed = recentRecord?.toShed?.display ??
         (widget.cow?.shed?.display ?? 'Not Assigned');
 
+    if (isMobile) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        color: isDark ? AppColors.surfaceDark.withValues(alpha: 0.5) : const Color(0xFFF8FAF9),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 4,
+              child: _buildStatPill(
+                icon: PhosphorIconsRegular.arrowsLeftRight,
+                label: _hasActiveFilters ? 'Transfers' : 'Transfers',
+                value: _hasActiveFilters ? '${filtered.length} of $_totalRecords' : '$_totalRecords',
+                color: AppColors.primary,
+                isDark: isDark,
+              ),
+            ),
+            if (_isCowSpecific) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 6,
+                child: _buildStatPill(
+                  icon: PhosphorIconsRegular.warehouse,
+                  label: 'Current Housing Shed',
+                  value: currentShed,
+                  color: AppColors.secondary,
+                  isDark: isDark,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: isMobile ? 14 : 20,
@@ -897,28 +1002,32 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
           child: Icon(icon, size: 14, color: color),
         ),
         const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w500,
-                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w500,
+                  color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                ),
               ),
-            ),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.bold,
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -932,7 +1041,10 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
   // -------------------------------------------------------------------
   Widget _buildFilterBar(bool isDark, bool isMobile) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 14 : 18,
+        vertical: isMobile ? 8 : 10,
+      ),
       child: Row(
         children: [
           // Search box
@@ -952,9 +1064,11 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
                   color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
                 ),
                 decoration: InputDecoration(
-                  hintText: _isCowSpecific
-                      ? 'Search by Shed, Reason, or Staff member...'
-                      : 'Search by Tag ID, Alias, Shed, Reason, or Staff...',
+                  hintText: isMobile
+                      ? (_isCowSpecific ? 'Search shed, reason, staff...' : 'Search tag, shed, reason...')
+                      : (_isCowSpecific
+                          ? 'Search by Shed, Reason, or Staff member...'
+                          : 'Search by Tag ID, Alias, Shed, Reason, or Staff...'),
                   hintStyle: TextStyle(
                     fontSize: 13,
                     color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
@@ -1159,29 +1273,6 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
           if (!isMobile) ...[
             const SizedBox(width: 10),
             _buildExportButton(isDark),
-          ],
-
-          // View toggle and Export for mobile
-          if (isMobile) ...[
-            const SizedBox(width: 6),
-            _buildExportButton(isDark, compact: true),
-            const SizedBox(width: 4),
-            IconButton(
-              icon: Icon(
-                _viewMode == HistoryViewMode.table
-                    ? PhosphorIconsRegular.gitCommit
-                    : PhosphorIconsRegular.table,
-                size: 20,
-              ),
-              tooltip: _viewMode == HistoryViewMode.table ? 'Timeline View' : 'Table View',
-              onPressed: () {
-                setState(() {
-                  _viewMode = _viewMode == HistoryViewMode.table
-                      ? HistoryViewMode.timeline
-                      : HistoryViewMode.table;
-                });
-              },
-            ),
           ],
         ],
       ),
@@ -2227,6 +2318,10 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
       return _buildTimelineView(filtered, isDark, isMobile);
     }
 
+    if (isMobile) {
+      return _buildMobileListView(filtered, isDark);
+    }
+
     return _buildTableView(filtered, isDark, isMobile);
   }
 
@@ -2505,7 +2600,590 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
       ),
     ),
   );
+  }
+
+  // -------------------------------------------------------------------
+  // 4A-1. MOBILE CARD LIST VIEW
+  // -------------------------------------------------------------------
+  Widget _buildMobileListView(
+    List<ShedTransferRecord> records,
+    bool isDark,
+  ) {
+    return Column(
+      children: [
+        _buildMobileSortStrip(records.length, isDark),
+        const Divider(height: 1),
+        Expanded(
+          child: ListView.builder(
+            controller: _tableVerticalScrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            itemCount: records.length,
+            itemBuilder: (context, idx) {
+              final r = records[idx];
+              final index = (_currentPage - 1) * _rowsPerPage + idx + 1;
+              return _buildMobileTransferCard(context, r, index, isDark);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMobileSortStrip(int recordCount, bool isDark) {
+    String currentSortLabel;
+    if (_sortColumnIndex == 1) {
+      currentSortLabel = _sortAscending ? 'Date (Oldest)' : 'Date (Newest)';
+    } else if (_sortColumnIndex == 2 && !_isCowSpecific) {
+      currentSortLabel = 'Cattle Tag';
+    } else {
+      currentSortLabel = 'Reason';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  PhosphorIconsRegular.arrowsLeftRight,
+                  size: 14,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'Transfer Logs',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: PopupMenuButton<String>(
+              tooltip: 'Sort Records',
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.surfaceDark : const Color(0xFFEFF3F0),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isDark ? AppColors.borderDark : const Color(0xFFDCE4DE),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _sortAscending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+                      size: 13,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        currentSortLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(Icons.arrow_drop_down_rounded, size: 16, color: AppColors.primary),
+                  ],
+                ),
+              ),
+              itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'date_desc',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.arrow_downward_rounded,
+                      size: 15,
+                      color: (_sortColumnIndex == 1 && !_sortAscending) ? AppColors.primary : null,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Date: Newest First',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: (_sortColumnIndex == 1 && !_sortAscending) ? FontWeight.bold : FontWeight.normal,
+                        color: (_sortColumnIndex == 1 && !_sortAscending) ? AppColors.primary : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'date_asc',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.arrow_upward_rounded,
+                      size: 15,
+                      color: (_sortColumnIndex == 1 && _sortAscending) ? AppColors.primary : null,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Date: Oldest First',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: (_sortColumnIndex == 1 && _sortAscending) ? FontWeight.bold : FontWeight.normal,
+                        color: (_sortColumnIndex == 1 && _sortAscending) ? AppColors.primary : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!_isCowSpecific)
+                PopupMenuItem(
+                  value: 'cattle',
+                  child: Row(
+                    children: [
+                      Icon(
+                        PhosphorIconsRegular.cow,
+                        size: 15,
+                        color: _sortColumnIndex == 2 ? AppColors.primary : null,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Cattle Tag ID',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: _sortColumnIndex == 2 ? FontWeight.bold : FontWeight.normal,
+                          color: _sortColumnIndex == 2 ? AppColors.primary : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              PopupMenuItem(
+                value: 'reason',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.label_outline_rounded,
+                      size: 15,
+                      color: _sortColumnIndex == (_isCowSpecific ? 5 : 6) ? AppColors.primary : null,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Transfer Reason',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: _sortColumnIndex == (_isCowSpecific ? 5 : 6) ? FontWeight.bold : FontWeight.normal,
+                        color: _sortColumnIndex == (_isCowSpecific ? 5 : 6) ? AppColors.primary : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            onSelected: (val) {
+              setState(() {
+                if (val == 'date_desc') {
+                  _sortColumnIndex = 1;
+                  _sortAscending = false;
+                } else if (val == 'date_asc') {
+                  _sortColumnIndex = 1;
+                  _sortAscending = true;
+                } else if (val == 'cattle') {
+                  _sortColumnIndex = 2;
+                  _sortAscending = true;
+                } else if (val == 'reason') {
+                  _sortColumnIndex = _isCowSpecific ? 5 : 6;
+                  _sortAscending = true;
+                }
+              });
+            },
+          ),
+        ),
+      ],
+    ),
+  );
 }
+
+  Widget _buildMobileTransferCard(
+    BuildContext context,
+    ShedTransferRecord r,
+    int index,
+    bool isDark,
+  ) {
+    final dateStr = r.transferDate != null
+        ? DateFormat('dd MMM yyyy, hh:mm a').format(r.transferDate!)
+        : 'Date unavailable';
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.surfaceDark : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? AppColors.borderDark : const Color(0xFFE2ECE4),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+            blurRadius: 5,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 1. Top row: # Index Pill + Full Date & Time (Full unconstrained width)
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.cardDark : const Color(0xFFEFF3F0),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: isDark ? AppColors.borderDark : const Color(0xFFDBE5DC),
+                  ),
+                ),
+                child: Text(
+                  '#$index',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                PhosphorIconsRegular.calendarBlank,
+                size: 14,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  dateStr,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // 2. Cattle info (if Gaushala wide)
+          if (!_isCowSpecific && r.cow != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.cardDark : const Color(0xFFF7FAF7),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isDark ? AppColors.borderDark : const Color(0xFFE8EFE8),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    r.cow!.isFemale ? Icons.female_rounded : Icons.male_rounded,
+                    size: 15,
+                    color: r.cow!.isFemale ? Colors.pinkAccent : Colors.blue,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    r.cow!.tagId,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (r.cow?.calfName != null && r.cow!.calfName!.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '(${r.cow!.calfName!})',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                  if (r.cow?.breedName != null && r.cow!.breedName!.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        r.cow!.breedName!,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 10),
+
+          // 3. Movement Route Box (Vertical Journey - FULL WIDTH FOR BOTH SHEDS!)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.cardDark : const Color(0xFFF7FAF8),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isDark ? AppColors.borderDark : const Color(0xFFE2EBE4),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // FROM SHED
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.white10 : const Color(0xFFE9EFEA),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          PhosphorIconsRegular.warehouse,
+                          size: 12,
+                          color: AppColors.textSecondaryLight,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'FROM SHED',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.4,
+                        color: isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        r.fromShed?.display ?? 'Initial Shed',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Direction line & arrow connector
+                Padding(
+                  padding: const EdgeInsets.only(left: 10, top: 3, bottom: 3),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 2,
+                        height: 14,
+                        color: AppColors.primary.withValues(alpha: 0.35),
+                      ),
+                      const SizedBox(width: 14),
+                      const Icon(
+                        Icons.arrow_downward_rounded,
+                        size: 13,
+                        color: AppColors.primary,
+                      ),
+                    ],
+                  ),
+                ),
+
+                // TO SHED
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          PhosphorIconsRegular.warehouse,
+                          size: 12,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'TO SHED',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.4,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        r.toShed?.display ?? 'Target Shed',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // 4. Reason Row (Full Width - never cut off!)
+          if (r.reason.isNotEmpty) ...[
+            const SizedBox(height: 9),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: isDark ? 0.15 : 0.12),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: Colors.amber.withValues(alpha: isDark ? 0.35 : 0.30),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.label_outline_rounded,
+                          size: 12,
+                          color: isDark ? Colors.amber.shade200 : Colors.amber.shade900,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Reason: ',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.amber.shade200 : Colors.amber.shade900,
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            r.reason,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.amber.shade200 : Colors.amber.shade900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+
+          // 5. Bottom footer: Transferred by staff
+          const SizedBox(height: 9),
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 9,
+                backgroundColor: AppColors.secondary.withValues(alpha: 0.18),
+                child: Text(
+                  (r.transferredBy?.name.isNotEmpty == true)
+                      ? r.transferredBy!.name[0].toUpperCase()
+                      : 'U',
+                  style: const TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.secondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'By: ',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                ),
+              ),
+              Text(
+                r.transferredBy?.name ?? 'Admin',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (r.transferredBy?.emailId != null && r.transferredBy!.emailId!.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    '• ${r.transferredBy!.emailId!}',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 
   // -------------------------------------------------------------------
   // 4B. TIMELINE VIEW (VERTICAL AUDIT TRAIL)
@@ -2586,17 +3264,21 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Top: Date + Staff
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             const Icon(PhosphorIconsRegular.calendarBlank, size: 14, color: AppColors.primary),
                             const SizedBox(width: 6),
                             Text(
                               dateStr,
                               style: const TextStyle(
-                                fontSize: 12.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -2744,6 +3426,90 @@ class _ShedTransferHistoryDialogState extends State<ShedTransferHistoryDialog> {
   // 5. FOOTER & PAGINATION
   // -------------------------------------------------------------------
   Widget _buildFooter(BuildContext context, bool isDark, bool isMobile) {
+    if (isMobile) {
+      final recordCount = _filteredRecords.length;
+      if (_totalPages <= 1) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '$recordCount ${recordCount == 1 ? 'record' : 'records'}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                ),
+              ),
+              if (_hasActiveFilters)
+                TextButton(
+                  onPressed: _resetAllFilters,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: const Text('Reset Filters', style: TextStyle(fontSize: 11.5)),
+                ),
+            ],
+          ),
+        );
+      }
+
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '$recordCount records (Page $_currentPage/$_totalPages)',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+              ),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  tooltip: 'Previous Page',
+                  onPressed: _currentPage > 1
+                      ? () => _fetchHistory(page: _currentPage - 1)
+                      : null,
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.surfaceDark : const Color(0xFFF0F4F1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '$_currentPage / $_totalPages',
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  icon: const Icon(Icons.chevron_right_rounded, size: 20),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  tooltip: 'Next Page',
+                  onPressed: _currentPage < _totalPages
+                      ? () => _fetchHistory(page: _currentPage + 1)
+                      : null,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       child: Row(

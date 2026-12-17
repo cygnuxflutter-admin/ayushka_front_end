@@ -18,7 +18,9 @@ import '../../data/services/gaushala_session_service.dart';
 import '../../data/services/permission_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
+import 'views/add_feed_item_screen.dart';
 import 'views/edit_feed_item_screen.dart';
+import '../../core/widgets/adaptive_dialog_frame.dart';
 
 /// Controller managing Feed Stock Items Master state, operations, and dialogs.
 class FeedItemController extends GetxController {
@@ -582,6 +584,12 @@ class FeedItemController extends GetxController {
       CustomSnackbar.showError(
         title: 'Access Denied',
         message: 'You do not have permission to add feed items.',
+      );
+      return;
+    }
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AddFeedItemScreen()),
       );
       return;
     }
@@ -1240,80 +1248,100 @@ class FeedItemController extends GetxController {
   void showFeedItemDetailsDialog(BuildContext context, FeedItemModel item) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    Get.dialog(
-      Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        backgroundColor: isDark ? AppColors.surfaceDark : AppColors.cardLight,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: item.categoryEnum.color.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        PhosphorIconsRegular.grains,
-                        color: item.categoryEnum.color,
-                        size: 22,
-                      ),
+    showAppAdaptiveDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogCtx) => AdaptiveDialogFrame(
+        title: item.itemName,
+        maxWidth: 480,
+        header: Padding(
+          padding: const EdgeInsets.all(20.0).copyWith(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: item.categoryEnum.color.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                    child: Icon(
+                      PhosphorIconsRegular.grains,
+                      color: item.categoryEnum.color,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.itemName,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                          ),
+                        ),
+                        if (item.itemCode.isNotEmpty)
                           Text(
-                            item.itemName,
+                            'Code: ${item.itemCode}',
                             style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                              fontSize: 12,
+                              fontFamily: 'monospace',
+                              color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
                             ),
                           ),
-                          if (item.itemCode.isNotEmpty)
-                            Text(
-                              'Code: ${item.itemCode}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontFamily: 'monospace',
-                                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
-                              ),
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                      tooltip: 'Close',
-                      onPressed: () => Get.back(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                const Divider(height: 1),
-                const SizedBox(height: 16),
-
-                _buildDetailRow('Category', item.categoryEnum.label, isDark, tagColor: item.categoryEnum.color),
-                _buildDetailRow('Gaushala', item.gaushalaName ?? '-', isDark),
-                _buildDetailRow('Current Stock', '${item.currentStock} ${item.unitEnum.shortLabel}', isDark,
-                    isAlert: item.isLowStock),
-                _buildDetailRow('Min Stock Alert', '${item.minStockAlert} ${item.unitEnum.shortLabel}', isDark),
-                _buildDetailRow('Status', item.isActive ? 'Active' : 'Inactive', isDark,
-                    tagColor: item.isActive ? AppColors.success : AppColors.error),
-                if (item.description.isNotEmpty) _buildDetailRow('Description', item.description, isDark),
-                _buildDetailRow('System ID', item.id, isDark, isMonospace: true),
-              ],
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 1),
+            ],
+          ),
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildDetailRow('Category', item.categoryEnum.label, isDark, tagColor: item.categoryEnum.color),
+              _buildDetailRow('Gaushala', item.gaushalaName ?? '-', isDark),
+              _buildDetailRow('Current Stock', '${item.currentStock} ${item.unitEnum.shortLabel}', isDark,
+                  isAlert: item.isLowStock),
+              _buildDetailRow('Min Stock Alert', '${item.minStockAlert} ${item.unitEnum.shortLabel}', isDark),
+              _buildDetailRow('Status', item.isActive ? 'Active' : 'Inactive', isDark,
+                  tagColor: item.isActive ? AppColors.success : AppColors.error),
+              if (item.description.isNotEmpty) _buildDetailRow('Description', item.description, isDark),
+              _buildDetailRow('System ID', item.id, isDark, isMonospace: true),
+            ],
+          ),
+        ),
+        footer: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.surfaceDark : AppColors.cardLight,
+            border: Border(top: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight, width: 1)),
+          ),
+          alignment: Alignment.centerRight,
+          child: OutlinedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
+            child: const Text('Close'),
           ),
         ),
       ),

@@ -205,10 +205,20 @@ class CowMatingModel {
     return pdDate!.difference(matingDate!).inDays;
   }
 
-  /// Inconsistency flag: Calving recorded too early (< 240 days; standard is ~282 days).
+  // Biological constants for Bovine Breeding & Gestation
+  static const int fixedStandardGestationDays = 282; // Standard fixed gestation (~9 months 9 days)
+  static const int minViableGestationDays = 260; // Minimum viable pre-term delivery
+  static const int normalGestationMinDays = 270; // Normal delivery window start
+  static const int normalGestationMaxDays = 295; // Normal delivery window end
+  static const int maxGestationLimitDays = 305; // Maximum biological gestation upper bound
+  static const int minPDCheckDays = 28; // Minimum days post-mating for reliable PD check
+  static const int optimalPDCheckDays = 60; // Standard expected PD check (~45-60 days)
+  static const int minEstrusIntervalDays = 18; // Minimum biological estrus cycle interval between services
+
+  /// Inconsistency flag: Calving recorded outside fixed gestation window (< 260 or > 305 days; standard is fixed at ~282 days).
   bool get hasGestationInconsistency {
     if (!isCalved || actualGestationDays == null) return false;
-    return actualGestationDays! < 240;
+    return actualGestationDays! < minViableGestationDays || actualGestationDays! > maxGestationLimitDays;
   }
 
   /// Inconsistency flag: PD check conducted prematurely (< 28 days post-mating).
@@ -255,11 +265,12 @@ class CowMatingModel {
 
       if (cowMap['shed_id'] is Map) {
         final sMap = cowMap['shed_id'] as Map;
-        rawShedName = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['name'])?.toString();
+        rawShedName = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['number'] ?? sMap['code'] ?? sMap['_id'] ?? sMap['id'] ?? sMap['shedName'] ?? sMap['name'])?.toString();
       } else if (cowMap['shed'] is Map) {
         final sMap = cowMap['shed'] as Map;
-        rawShedName = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['name'])?.toString();
+        rawShedName = (sMap['shedNumber'] ?? sMap['shed_number'] ?? sMap['number'] ?? sMap['code'] ?? sMap['_id'] ?? sMap['id'] ?? sMap['shedName'] ?? sMap['name'])?.toString();
       }
+      rawShedName ??= (cowMap['shed_id'] ?? cowMap['shed'] ?? cowMap['shedId'])?.toString();
 
       if (cowMap['breed'] is Map) {
         final bMap = cowMap['breed'] as Map;
@@ -269,7 +280,7 @@ class CowMatingModel {
       rawCowId = (json['cowId'] ?? json['cow_id'] ?? '').toString();
       rawCowTag = (json['cowTag'] ?? json['cow_tag'] ?? json['tagId'] ?? json['tag_id'] ?? 'Cattle').toString();
       rawCalfName = (json['calfName'] ?? json['calf_name'])?.toString();
-      rawShedName = (json['shedNumber'] ?? json['shed_number'] ?? json['shedName'])?.toString();
+      rawShedName = (json['shedNumber'] ?? json['shed_number'] ?? json['number'] ?? json['code'] ?? json['shed_id'] ?? json['shedId'] ?? json['shedName'])?.toString();
       rawBreedName = (json['breedName'] ?? json['breed_name'])?.toString();
     }
 
@@ -348,6 +359,8 @@ class CowMatingModel {
       parsedPdResult = PDResult.fromCode(rawPdResult);
     }
 
+    final parsedMatingDate = parseDate(json['matingDate'] ?? json['mating_date']);
+
     return CowMatingModel(
       id: (json['_id'] ?? json['id'] ?? '').toString(),
       gaushalaId: gId,
@@ -359,7 +372,7 @@ class CowMatingModel {
       cowBreedName: rawBreedName,
       heatId: hId,
       heatDate: hDate,
-      matingDate: parseDate(json['matingDate'] ?? json['mating_date']),
+      matingDate: parsedMatingDate,
       matingTime: (json['matingTime'] ?? json['mating_time'])?.toString(),
       matingType: MatingType.fromCode((json['matingType'] ?? json['mating_type'])?.toString()),
       bullId: bId,
@@ -374,12 +387,14 @@ class CowMatingModel {
       status: MatingStatus.fromCode(json['status']?.toString()),
       attemptCount: attempts,
       isRepeatBreederAlert: isRepeat,
-      expectedPDDate: parseDate(json['expectedPDDate'] ?? json['expected_pd_date'] ?? json['expectedPdDate']),
+      expectedPDDate: parseDate(json['expectedPDDate'] ?? json['expected_pd_date'] ?? json['expectedPdDate']) ??
+          parsedMatingDate?.add(const Duration(days: optimalPDCheckDays)),
       pdDate: parseDate(json['pdDate'] ?? json['pd_date']),
       pdResult: parsedPdResult,
       pdPerformedBy: (json['pdPerformedBy'] ?? json['pd_performed_by'])?.toString(),
       pdRemarks: (json['pdRemarks'] ?? json['pd_remarks'])?.toString(),
-      expectedCalvingDate: parseDate(json['expectedCalvingDate'] ?? json['expected_calving_date']),
+      expectedCalvingDate: parseDate(json['expectedCalvingDate'] ?? json['expected_calving_date']) ??
+          parsedMatingDate?.add(const Duration(days: fixedStandardGestationDays)),
       actualCalvingDate: parseDate(json['actualCalvingDate'] ?? json['actual_calving_date'] ?? json['calvingDate']),
       calvingRemarks: (json['calvingRemarks'] ?? json['calving_remarks'])?.toString(),
       createdAt: parseDate(json['createdAt'] ?? json['created_at']),

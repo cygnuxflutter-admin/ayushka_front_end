@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart' as getx;
+import 'package:intl/intl.dart';
 import '../../core/values/app_constants.dart';
 import '../../core/widgets/custom_snackbar.dart';
 import '../../routes/app_routes.dart';
@@ -29,6 +30,17 @@ import '../models/cow_heat_model.dart';
 import '../models/cow_mating_model.dart';
 import 'storage_service.dart';
 
+/// Represents result of downloading/exporting an Excel document.
+class ExcelExportResult {
+  final List<int> bytes;
+  final String fileName;
+
+  const ExcelExportResult({
+    required this.bytes,
+    required this.fileName,
+  });
+}
+
 /// Centralized HTTP networking service powered by Dio.
 /// Platform-safe for Web, Desktop, and Mobile.
 class ApiService extends getx.GetxService {
@@ -55,6 +67,7 @@ class ApiService extends getx.GetxService {
         'Accept': 'application/json',
         'Cache-Control': 'no-cache, no-store, must-revalidate',
         'Pragma': 'no-cache',
+        'Expires': '0',
       },
     );
 
@@ -73,6 +86,13 @@ class ApiService extends getx.GetxService {
             }
           } else if (currentMethod != 'GET' && currentMethod != 'POST') {
             options.method = 'POST';
+          }
+
+          // Anti-Cache Buster: Append unique timestamp for all GET requests to prevent browser memory/disk cache staleness
+          if (currentMethod == 'GET') {
+            final Map<String, dynamic> qParams = Map<String, dynamic>.from(options.queryParameters);
+            qParams['_t'] = DateTime.now().millisecondsSinceEpoch;
+            options.queryParameters = qParams;
           }
 
           final isAuthPath = options.path.contains('/auth/login') ||
@@ -146,6 +166,25 @@ class ApiService extends getx.GetxService {
 
           if (isRefreshToken) {
             return handler.next(error);
+          }
+
+          // Transient Web Connection Glitch Recovery:
+          // In Web browsers, sockets can be dropped by Chrome socket pool or device sleep.
+          // Retry once on connectionError / connectionTimeout for idempotent GET requests.
+          if (kIsWeb &&
+              (error.type == DioExceptionType.connectionError ||
+               error.type == DioExceptionType.connectionTimeout)) {
+            final bool hasRetried = error.requestOptions.extra['_hasRetried'] == true;
+            if (!hasRetried && error.requestOptions.method.toUpperCase() == 'GET') {
+              error.requestOptions.extra['_hasRetried'] = true;
+              await Future.delayed(const Duration(milliseconds: 300));
+              try {
+                final retryResponse = await _dio.fetch(error.requestOptions);
+                return handler.resolve(retryResponse);
+              } catch (_) {
+                // Continue to normal error handling
+              }
+            }
           }
 
           final bool isSilent = error.requestOptions.extra['silent'] == true ||
@@ -228,12 +267,20 @@ class ApiService extends getx.GetxService {
   // -------------------------------------------------------------
   // GENERIC HTTP METHODS
   // -------------------------------------------------------------
+  Dio get dio => _dio;
+
   Future<Response<T>> get<T>(
     String path, {
     Map<String, dynamic>? queryParameters,
     Options? options,
+    ProgressCallback? onReceiveProgress,
   }) async {
-    return await _dio.get<T>(path, queryParameters: queryParameters, options: options);
+    return await _dio.get<T>(
+      path,
+      queryParameters: queryParameters,
+      options: options,
+      onReceiveProgress: onReceiveProgress,
+    );
   }
 
   Future<Response<T>> post<T>(
@@ -241,8 +288,17 @@ class ApiService extends getx.GetxService {
     dynamic data,
     Map<String, dynamic>? queryParameters,
     Options? options,
+    ProgressCallback? onSendProgress,
+    ProgressCallback? onReceiveProgress,
   }) async {
-    return await _dio.post<T>(path, data: data, queryParameters: queryParameters, options: options);
+    return await _dio.post<T>(
+      path,
+      data: data,
+      queryParameters: queryParameters,
+      options: options,
+      onSendProgress: onSendProgress,
+      onReceiveProgress: onReceiveProgress,
+    );
   }
 
   Future<Response<T>> put<T>(
@@ -1380,6 +1436,7 @@ class ApiService extends getx.GetxService {
   Future<CowListResponse> getCows({
     String? gaushalaId,
     String? gender,
+    String? shedId,
   }) async {
     final cleanGaushalaId = gaushalaId?.trim();
     if (cleanGaushalaId == null || cleanGaushalaId.isEmpty) {
@@ -1391,6 +1448,9 @@ class ApiService extends getx.GetxService {
     };
     if (gender != null && gender.trim().isNotEmpty && gender.trim().toLowerCase() != 'all') {
       queryParameters['gender'] = gender.trim().toLowerCase();
+    }
+    if (shedId != null && shedId.trim().isNotEmpty && shedId.trim().toLowerCase() != 'all') {
+      queryParameters['shedId'] = shedId.trim();
     }
 
     final response = await _dio.get(
@@ -1545,6 +1605,59 @@ class ApiService extends getx.GetxService {
     );
   }
 
+  /// Exports cattle records report to an Excel spreadsheet (.xlsx).
+  /// GET /cows/export-excel
+  Future<ExcelExportResult> exportCowsExcel({
+    String? gaushalaId,
+    String? gender,
+    String? shedId,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final Map<String, dynamic> queryParameters = {};
+    if (gaushalaId != null && gaushalaId.trim().isNotEmpty) {
+      queryParameters['gaushalaId'] = gaushalaId.trim();
+    }
+    if (gender != null &&
+        gender.trim().isNotEmpty &&
+        gender.trim().toLowerCase() != 'all') {
+      queryParameters['gender'] = gender.trim().toLowerCase();
+    }
+    if (shedId != null && shedId.trim().isNotEmpty && shedId.trim().toLowerCase() != 'all') {
+      queryParameters['shedId'] = shedId.trim();
+    }
+
+    final response = await _dio.get<List<int>>(
+      '/cows/export-excel',
+      queryParameters: queryParameters.isNotEmpty ? queryParameters : null,
+      options: Options(
+        responseType: ResponseType.bytes,
+      ),
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    if (response.statusCode == 200 && response.data != null) {
+      String fileName =
+          'Gaushala_Ayushka_All_Cattle_Record_${DateFormat('yyyy-MM-dd').format(DateTime.now())}.xlsx';
+      final disposition = response.headers.value('content-disposition');
+      if (disposition != null) {
+        final match = RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
+        if (match != null && match.group(1) != null) {
+          fileName = match.group(1)!;
+        }
+      }
+      return ExcelExportResult(
+        bytes: response.data!,
+        fileName: fileName,
+      );
+    }
+
+    throw DioException(
+      requestOptions: response.requestOptions,
+      response: response,
+      message: 'Failed to export cattle report Excel spreadsheet.',
+    );
+  }
+
   /// Uploads filled Excel spreadsheet to batch-import cows.
   /// POST /cows/upload-excel
   /// Returns a Map containing the response data (success, message, imported records count, etc.)
@@ -1580,6 +1693,102 @@ class ApiService extends getx.GetxService {
       requestOptions: response.requestOptions,
       response: response,
       message: response.data?['message']?.toString() ?? 'Failed to upload cattle Excel sheet.',
+    );
+  }
+
+  /// Downloads the Excel import template for milk production.
+  /// GET /milk/import-template?gaushalaId={gaushalaId}&date={date}&shift={shift}
+  Future<ExcelExportResult> downloadMilkImportTemplate({
+    String? gaushalaId,
+    String? date,
+    String? shift,
+    ProgressCallback? onReceiveProgress,
+  }) async {
+    final Map<String, dynamic> queryParameters = {};
+    if (gaushalaId != null && gaushalaId.trim().isNotEmpty) {
+      queryParameters['gaushalaId'] = gaushalaId.trim();
+    }
+    if (date != null && date.trim().isNotEmpty) {
+      queryParameters['date'] = date.trim();
+    }
+    if (shift != null &&
+        shift.trim().isNotEmpty &&
+        shift.trim().toLowerCase() != 'all') {
+      queryParameters['shift'] = shift.trim().toLowerCase();
+    }
+
+    final response = await _dio.get<List<int>>(
+      '/milk/import-template',
+      queryParameters: queryParameters.isNotEmpty ? queryParameters : null,
+      options: Options(
+        responseType: ResponseType.bytes,
+      ),
+      onReceiveProgress: onReceiveProgress,
+    );
+
+    if (response.statusCode == 200 && response.data != null) {
+      String fileName =
+          'milk_production_template_${date ?? DateFormat('yyyy-MM-dd').format(DateTime.now())}.xlsx';
+      final disposition = response.headers.value('content-disposition');
+      if (disposition != null) {
+        final match = RegExp(r'filename="?([^";]+)"?').firstMatch(disposition);
+        if (match != null && match.group(1) != null) {
+          fileName = match.group(1)!;
+        }
+      }
+      return ExcelExportResult(
+        bytes: response.data!,
+        fileName: fileName,
+      );
+    }
+
+    throw DioException(
+      requestOptions: response.requestOptions,
+      response: response,
+      message: 'Failed to download milk production import template.',
+    );
+  }
+
+  /// Uploads filled Excel spreadsheet to batch-import milk production records.
+  /// POST /milk/upload-excel
+  Future<Map<String, dynamic>> uploadMilkExcel({
+    required List<int> fileBytes,
+    required String fileName,
+    String? gaushalaId,
+    ProgressCallback? onSendProgress,
+  }) async {
+    final Map<String, dynamic> formMap = {
+      'file': MultipartFile.fromBytes(
+        fileBytes,
+        filename: fileName.isNotEmpty ? fileName : 'milk_production.xlsx',
+      ),
+    };
+    if (gaushalaId != null && gaushalaId.trim().isNotEmpty) {
+      formMap['gaushalaId'] = gaushalaId.trim();
+    }
+
+    final formData = FormData.fromMap(formMap);
+
+    final response = await _dio.post(
+      '/milk/upload-excel',
+      data: formData,
+      options: Options(
+        contentType: 'multipart/form-data',
+      ),
+      onSendProgress: onSendProgress,
+    );
+
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      if (response.data is Map) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+      return {'success': true, 'message': 'Milk production data imported successfully'};
+    }
+
+    throw DioException(
+      requestOptions: response.requestOptions,
+      response: response,
+      message: response.data?['message']?.toString() ?? 'Failed to upload milk production Excel sheet.',
     );
   }
 

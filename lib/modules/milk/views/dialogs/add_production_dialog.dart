@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../../app/core/values/app_colors.dart';
+import '../../../../app/core/widgets/adaptive_dialog_frame.dart';
 import '../../../../app/core/widgets/custom_button.dart';
 import '../../../../app/core/widgets/custom_dropdown_search.dart';
 import '../../../../app/core/widgets/custom_snackbar.dart';
@@ -24,7 +25,11 @@ class AddProductionDialog extends StatefulWidget {
   const AddProductionDialog({super.key, this.initialMode = ProductionEntryMode.single, this.initialShift});
 
   static Future<void> show(BuildContext context, {ProductionEntryMode mode = ProductionEntryMode.single, String? shift}) async {
-    await Get.dialog(AddProductionDialog(initialMode: mode, initialShift: shift), barrierDismissible: false);
+    await showAppAdaptiveDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AddProductionDialog(initialMode: mode, initialShift: shift),
+    );
   }
 
   @override
@@ -74,7 +79,7 @@ class _AddProductionDialogState extends State<AddProductionDialog> {
   }
 
   void _initializeBulkEntries() {
-    for (final cow in _controller.activeCows) {
+    for (final cow in _controller.milkingCows) {
       if (!_bulkItems.containsKey(cow.id)) {
         _bulkItems[cow.id] = BulkProductionEntryItem(cowId: cow.id, cowTag: cow.tagId, cowName: cow.calfName, workerId: _bulkDefaultWorker?.id ?? '');
         _bulkQtyControllers[cow.id] = TextEditingController();
@@ -212,50 +217,33 @@ class _AddProductionDialogState extends State<AddProductionDialog> {
     final isDark = theme.brightness == Brightness.dark;
     final isBulk = _currentMode == ProductionEntryMode.bulk;
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      insetPadding: EdgeInsets.symmetric(horizontal: MediaQuery.of(context).size.width < 500 ? 12 : 20, vertical: 20),
-      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: isBulk ? 960 : 580, maxHeight: isBulk ? 780 : 660),
-        child: Padding(
-          padding: EdgeInsets.all(MediaQuery.of(context).size.width < 500 ? 16.0 : 24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // -------------------------------------------------------------
-              // HEADER & MODE TOGGLE
-              // -------------------------------------------------------------
-              _buildHeader(context, isDark),
-              const SizedBox(height: 16),
+    final headerWidget = Padding(
+      padding: EdgeInsets.all(MediaQuery.of(context).size.width < 500 ? 16.0 : 24.0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildHeader(context, isDark),
+          const SizedBox(height: 16),
+          _buildModeSwitcher(isDark),
+          const SizedBox(height: 16),
+          _buildDateAndShiftBar(isDark),
+        ],
+      ),
+    );
 
-              // Mode Tabs (Single vs Bulk)
-              _buildModeSwitcher(isDark),
-              const SizedBox(height: 16),
-
-              // Date & Shift Shared Bar
-              _buildDateAndShiftBar(isDark),
-              const SizedBox(height: 16),
-
-              const Divider(height: 1),
-              const SizedBox(height: 16),
-
-              // -------------------------------------------------------------
-              // BODY: SINGLE OR BULK
-              // -------------------------------------------------------------
-              Expanded(child: isBulk ? _buildBulkBody(isDark) : _buildSingleBody(isDark)),
-
-              const SizedBox(height: 16),
-              const Divider(height: 1),
-              const SizedBox(height: 16),
-
-              // -------------------------------------------------------------
-              // FOOTER ACTIONS
-              // -------------------------------------------------------------
-              _buildFooterActions(isBulk),
-            ],
-          ),
-        ),
+    return AdaptiveDialogFrame(
+      title: isBulk ? 'Bulk Milk Production' : 'Record Cow Milk Production',
+      header: headerWidget,
+      maxWidth: isBulk ? 960 : 580,
+      maxHeight: isBulk ? 780 : 660,
+      body: Padding(
+        padding: EdgeInsets.symmetric(horizontal: MediaQuery.of(context).size.width < 500 ? 16.0 : 24.0),
+        child: isBulk ? _buildBulkBody(isDark) : _buildSingleBody(isDark),
+      ),
+      footer: Padding(
+        padding: EdgeInsets.all(MediaQuery.of(context).size.width < 500 ? 16.0 : 24.0),
+        child: _buildFooterActions(isBulk),
       ),
     );
   }
@@ -517,13 +505,99 @@ class _AddProductionDialogState extends State<AddProductionDialog> {
             // Cow Dropdown
             CustomDropdownSearch<CowModel>(
               key: ValueKey('cow_select_$_formResetKey'),
-              label: 'Select Cow',
+              label: 'Select Cow (Milking & Milking-Pregnant Only)',
               isRequired: true,
               hint: 'Search cow tag or name...',
               searchable: true,
-              items: _controller.activeCows,
+              items: _controller.milkingCows,
               selectedItem: _selectedCow,
-              itemAsString: (c) => c.tagId.isNotEmpty ? '${c.tagId}${c.calfName != null ? " (${c.calfName})" : ""}' : c.id,
+              itemAsString: (c) {
+                final typeStr = (c.cowType?.typeName != null && c.cowType!.typeName.trim().isNotEmpty)
+                    ? ' • ${c.cowType!.typeName}'
+                    : '';
+                return c.tagId.isNotEmpty
+                    ? '${c.tagId}${c.calfName != null && c.calfName!.isNotEmpty ? " (${c.calfName})" : ""}$typeStr'
+                    : c.id;
+              },
+              customItemBuilder: (context, cow, isDisabled, isSelected) {
+                final typeName = cow.cowType?.typeName ?? 'Milking';
+                final isPregnant = typeName.toLowerCase().contains('preg') || typeName.toLowerCase().contains('ગાભણ');
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  color: isSelected
+                      ? (isDark ? AppColors.primary.withValues(alpha: 0.15) : AppColors.primary.withValues(alpha: 0.08))
+                      : Colors.transparent,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: isPregnant
+                              ? (isDark ? const Color(0xFFEC4899).withValues(alpha: 0.15) : const Color(0xFFFCE7F3))
+                              : AppColors.primary.withValues(alpha: 0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          PhosphorIconsRegular.cow,
+                          size: 16,
+                          color: isPregnant ? const Color(0xFFEC4899) : AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              cow.tagId.isNotEmpty
+                                  ? '${cow.tagId}${cow.calfName != null && cow.calfName!.isNotEmpty ? " (${cow.calfName})" : ""}'
+                                  : cow.id,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              typeName,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: isPregnant
+                                    ? (isDark ? const Color(0xFFF472B6) : const Color(0xFFBE185D))
+                                    : (isDark ? const Color(0xFF9ECE98) : const Color(0xFF2E7D32)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: isPregnant
+                              ? (isDark ? const Color(0xFF831843).withValues(alpha: 0.3) : const Color(0xFFFCE7F3))
+                              : (isDark ? const Color(0xFF1B381A).withValues(alpha: 0.3) : const Color(0xFFE8F5E9)),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          isPregnant ? 'Milking Pregnant' : 'Milking',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: isPregnant
+                                ? (isDark ? const Color(0xFFF472B6) : const Color(0xFFBE185D))
+                                : (isDark ? const Color(0xFF81C784) : const Color(0xFF2E7D32)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
               onChanged: (c) => setState(() => _selectedCow = c),
               prefixIcon: PhosphorIconsRegular.cow,
             ),
@@ -579,7 +653,7 @@ class _AddProductionDialogState extends State<AddProductionDialog> {
   // BULK COW SHIFT BODY
   // ---------------------------------------------------------------------------
   Widget _buildBulkBody(bool isDark) {
-    final filteredCows = _controller.activeCows.where((c) {
+    final filteredCows = _controller.milkingCows.where((c) {
       if (_bulkSearchFilter.isEmpty) return true;
       final tag = c.tagId.toLowerCase();
       final name = (c.calfName ?? '').toLowerCase();
@@ -630,7 +704,7 @@ class _AddProductionDialogState extends State<AddProductionDialog> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Showing ${filteredCows.length} cows (${_controller.activeCows.length} active in Gaushala)',
+                'Showing ${filteredCows.length} milking cows (${_controller.milkingCows.length} milking/pregnant in Gaushala)',
                 style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
               ),
               RichText(

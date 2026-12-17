@@ -496,10 +496,12 @@ class MedicineMasterView extends StatelessWidget {
           // Filter & Search bar header (Herd & Cattle style)
           Padding(
             padding: const EdgeInsets.all(20.0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isNarrow = constraints.maxWidth < 1250;
+
+                final titleRow = Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(PhosphorIconsRegular.pill, color: AppColors.primary, size: 20),
                     const SizedBox(width: 10),
@@ -535,8 +537,9 @@ class MedicineMasterView extends StatelessWidget {
                       return const SizedBox.shrink();
                     }),
                   ],
-                ),
-                Wrap(
+                );
+
+                final filterControls = Wrap(
                   spacing: 12,
                   runSpacing: 10,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -559,8 +562,28 @@ class MedicineMasterView extends StatelessWidget {
                       onPressed: controller.clearMedicineFilters,
                     ),
                   ],
-                ),
-              ],
+                );
+
+                if (isNarrow) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      titleRow,
+                      const SizedBox(height: 14),
+                      filterControls,
+                    ],
+                  );
+                }
+
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    titleRow,
+                    const SizedBox(width: 16),
+                    Flexible(child: filterControls),
+                  ],
+                );
+              },
             ),
           ),
           const Divider(height: 1),

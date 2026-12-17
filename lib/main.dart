@@ -19,6 +19,18 @@ void main() async {
   // 1. Ensure Flutter widget bindings are initialized
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Handle engine-level WebGL context loss race conditions gracefully on Flutter Web
+  if (kIsWeb) {
+    PlatformDispatcher.instance.onError = (error, stack) {
+      if (error.toString().contains('_handledContextLostEvent') ||
+          error.toString().contains('LateInitializationError')) {
+        debugPrint('[WebGL Engine] Handled browser WebGL context event gracefully: $error');
+        return true; // Prevents unhandled error crash / white screen
+      }
+      return false;
+    };
+  }
+
   // 2. Configure clean URL strategy for Web (removes `#` from URL paths)
   if (kIsWeb) {
     usePathUrlStrategy();

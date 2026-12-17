@@ -4,7 +4,9 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../../app/core/utils/responsive_layout.dart';
 import '../../../../app/core/values/app_colors.dart';
+import '../../../../app/core/widgets/adaptive_dialog_frame.dart';
 import '../../../../app/core/widgets/custom_button.dart';
 import '../../../../app/core/widgets/custom_dropdown_search.dart';
 import '../../../../app/core/widgets/custom_snackbar.dart';
@@ -41,12 +43,13 @@ class AddDistributionDialog extends StatefulWidget {
         return;
       }
     }
-    await Get.dialog(
-      AddDistributionDialog(
+    await showAppAdaptiveDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AddDistributionDialog(
         initialMilkDate: milkDate,
         initialShift: shift,
       ),
-      barrierDismissible: false,
     );
   }
 
@@ -204,351 +207,330 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 760),
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // -------------------------------------------------------------
-              // HEADER
-              // -------------------------------------------------------------
-              _buildHeader(isDark),
-              const SizedBox(height: 16),
-              const Divider(height: 1),
-              const SizedBox(height: 16),
+    final headerWidget = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      child: _buildHeader(isDark),
+    );
 
-              // -------------------------------------------------------------
-              // FORM BODY (REACTIVE)
-              // -------------------------------------------------------------
-              Expanded(
-                child: Obx(() {
-                  final availableStock = _availableStock;
+    return AdaptiveDialogFrame(
+      title: 'Record Milk Distribution',
+      header: headerWidget,
+      maxWidth: 600,
+      maxHeight: 740,
+      body: Padding(
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 16.0 : 24.0),
+        child: Obx(() {
+          final availableStock = _availableStock;
 
-                  return SingleChildScrollView(
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Milk Date Picker Row
-                          _buildDatePickerRow(isDark),
-                          const SizedBox(height: 14),
+          return SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 12),
+                  // Milk Date Picker Row
+                  _buildDatePickerRow(isDark),
+                  const SizedBox(height: 10),
 
-                          // Shift Selection (for same day) or Delayed banner (for past day)
-                          if (_isToday) ...[
-                            _buildShiftSelector(isDark),
-                            const SizedBox(height: 12),
-                          ] else ...[
-                            _buildDelayedPoolBanner(),
-                            const SizedBox(height: 12),
-                          ],
+                  // Shift Selection (for same day) or Delayed banner (for past day)
+                  if (_isToday) ...[
+                    _buildShiftSelector(isDark),
+                    const SizedBox(height: 10),
+                  ] else ...[
+                    _buildDelayedPoolBanner(),
+                    const SizedBox(height: 10),
+                  ],
 
-                          // -------------------------------------------------
-                          // STOCK LIMIT & MONITOR CARD
-                          // -------------------------------------------------
-                          _buildStockLimitCard(isDark, availableStock),
-                          const SizedBox(height: 16),
+                  // -------------------------------------------------
+                  // STOCK LIMIT & MONITOR STRIP (COMPACT & SLEEK)
+                  // -------------------------------------------------
+                  _buildStockLimitCard(isDark, availableStock),
+                  const SizedBox(height: 14),
 
-                          // Recipient Type Selector
-                          CustomDropdownSearch<RecipientType>(
-                            label: 'Recipient Type',
-                            isRequired: true,
-                            items: RecipientType.values,
-                            selectedItem: _recipientType,
-                            itemAsString: (r) => r.label,
-                            onChanged: (r) {
-                              if (r != null) {
-                                setState(() {
-                                  _recipientType = r;
-                                  if (r == RecipientType.calfFeeding) {
-                                    _rateCtrl.text = '0.0';
-                                    if (_recipientNameCtrl.text.trim().isEmpty) {
-                                      _recipientNameCtrl.text = 'Gaushala Calves';
-                                    }
-                                  } else if (r == RecipientType.staff) {
-                                    if (_selectedWorker != null) {
-                                      _recipientNameCtrl.text = _selectedWorker!.name;
-                                    }
-                                    if (_rateCtrl.text == '0.0') {
-                                      _rateCtrl.text = '60.0';
-                                    }
-                                  } else {
-                                    if (_rateCtrl.text == '0.0') {
-                                      _rateCtrl.text = '60.0';
-                                    }
-                                    if (_recipientNameCtrl.text == 'Gaushala Calves') {
-                                      _recipientNameCtrl.clear();
-                                    }
-                                  }
-                                });
-                              }
-                            },
-                            prefixIcon: Icons.category_rounded,
-                          ),
-                          const SizedBox(height: 14),
+                  // Recipient Type Selector (Modern Choice Chips)
+                  _buildRecipientTypeSelector(isDark),
+                  const SizedBox(height: 14),
 
-                          // Recipient / Customer Name or Staff Selector
-                          if (_recipientType == RecipientType.staff &&
-                              _controller.activeWorkers.isNotEmpty) ...[
-                            CustomDropdownSearch<WorkerModel>(
-                              label: 'Staff Member / Worker *',
-                              isRequired: true,
-                              hint: 'Select staff member...',
-                              items: _controller.activeWorkers,
-                              selectedItem: _selectedWorker,
-                              itemAsString: (w) =>
-                                  '${w.name}${w.departmentName != null && w.departmentName!.isNotEmpty ? ' (${w.departmentName})' : ''}',
-                              onChanged: (w) {
-                                setState(() {
-                                  _selectedWorker = w;
-                                  if (w != null) {
-                                    _recipientNameCtrl.text = w.name;
-                                  }
-                                });
-                              },
-                              prefixIcon: Icons.badge_rounded,
-                              validator: (w) {
-                                if (w == null && _recipientNameCtrl.text.trim().isEmpty) {
-                                  return 'Please select a staff member';
-                                }
-                                return null;
-                              },
-                            ),
-                          ] else ...[
+                  // Recipient / Customer Name or Staff Selector
+                  if (_recipientType == RecipientType.staff &&
+                      _controller.activeWorkers.isNotEmpty) ...[
+                    CustomDropdownSearch<WorkerModel>(
+                      label: 'Staff Member / Worker *',
+                      isRequired: true,
+                      hint: 'Select staff member...',
+                      items: _controller.activeWorkers,
+                      selectedItem: _selectedWorker,
+                      itemAsString: (w) =>
+                          '${w.name}${w.departmentName != null && w.departmentName!.isNotEmpty ? ' (${w.departmentName})' : ''}',
+                      onChanged: (w) {
+                        setState(() {
+                          _selectedWorker = w;
+                          if (w != null) {
+                            _recipientNameCtrl.text = w.name;
+                          }
+                        });
+                      },
+                      prefixIcon: Icons.badge_rounded,
+                      validator: (w) {
+                        if (w == null && _recipientNameCtrl.text.trim().isEmpty) {
+                          return 'Please select a staff member';
+                        }
+                        return null;
+                      },
+                    ),
+                  ] else ...[
+                    CustomTextField(
+                      label: _recipientType == RecipientType.customer
+                          ? 'Recipient / Customer Name *'
+                          : (_recipientType == RecipientType.dairyPlant
+                              ? 'Dairy Plant / Center Name *'
+                              : (_recipientType == RecipientType.calfFeeding
+                                  ? 'Calf Feeding Note / Batch *'
+                                  : 'Recipient Name *')),
+                      hint: _recipientType == RecipientType.dairyPlant
+                          ? 'e.g. Amul Dairy Chilling Center, Sumul, etc.'
+                          : (_recipientType == RecipientType.calfFeeding
+                              ? 'e.g. Gaushala Calves'
+                              : 'e.g. Ramesh Patel, Shanti Ben, etc.'),
+                      controller: _recipientNameCtrl,
+                      prefixIcon: Icon(_recipientType.icon, size: 18),
+                      validator: (val) {
+                        if (val == null || val.trim().isEmpty) {
+                          return 'Enter recipient name';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+
+                  // -------------------------------------------------
+                  // QUANTITY & RATE ROW (WITH LIMIT & MAX ACTION)
+                  // -------------------------------------------------
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Quantity Field with Limit Protection
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             CustomTextField(
-                              label: _recipientType == RecipientType.customer
-                                  ? 'Recipient / Customer Name *'
-                                  : (_recipientType == RecipientType.dairyPlant
-                                      ? 'Dairy Plant / Center Name *'
-                                      : 'Recipient Name *'),
-                              hint: _recipientType == RecipientType.dairyPlant
-                                  ? 'e.g. Amul Dairy Chilling Center, Sumul, etc.'
-                                  : 'e.g. Ramesh Patel, Shanti Ben, etc.',
-                              controller: _recipientNameCtrl,
-                              prefixIcon: Icon(_recipientType.icon, size: 18),
-                              validator: (val) {
-                                if (val == null || val.trim().isEmpty) {
-                                  return 'Enter recipient name';
-                                }
-                                return null;
-                              },
-                            ),
-                          ],
-                          const SizedBox(height: 14),
-
-                          // -------------------------------------------------
-                          // QUANTITY & RATE ROW (WITH LIMIT & MAX ACTION)
-                          // -------------------------------------------------
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Quantity Field with Limit Protection
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    CustomTextField(
-                                      label: 'Quantity (Liters) *',
-                                      hint: 'e.g. 25.0',
-                                      controller: _qtyCtrl,
-                                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                                      ],
-                                      prefixIcon: const Icon(PhosphorIconsRegular.drop, size: 18),
-                                      suffixIcon: availableStock > 0
-                                          ? Padding(
-                                              padding: const EdgeInsets.only(right: 8.0),
-                                              child: UnconstrainedBox(
-                                                child: InkWell(
-                                                  borderRadius: BorderRadius.circular(6),
-                                                  onTap: () {
-                                                    _qtyCtrl.text = availableStock.toStringAsFixed(1);
-                                                    setState(() {});
-                                                  },
-                                                  child: Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                                    decoration: BoxDecoration(
-                                                      color: AppColors.primary.withValues(alpha: 0.12),
-                                                      borderRadius: BorderRadius.circular(6),
-                                                      border: Border.all(
-                                                        color: AppColors.primary.withValues(alpha: 0.3),
-                                                      ),
-                                                    ),
-                                                    child: const Row(
-                                                      mainAxisSize: MainAxisSize.min,
-                                                      children: [
-                                                        Icon(Icons.bolt_rounded, size: 13, color: AppColors.primary),
-                                                        SizedBox(width: 2),
-                                                        Text(
-                                                          'MAX',
-                                                          style: TextStyle(
-                                                            fontSize: 11,
-                                                            fontWeight: FontWeight.bold,
-                                                            color: AppColors.primary,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
+                              label: 'Quantity (Liters) *',
+                              hint: '0.0',
+                              controller: _qtyCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                              ],
+                              prefixIcon: const Icon(PhosphorIconsRegular.drop, size: 18),
+                              suffixIcon: availableStock > 0
+                                  ? Padding(
+                                      padding: const EdgeInsets.only(right: 6.0),
+                                      child: UnconstrainedBox(
+                                        child: InkWell(
+                                          borderRadius: BorderRadius.circular(6),
+                                          onTap: () {
+                                            _qtyCtrl.text = availableStock.toStringAsFixed(1);
+                                            setState(() {});
+                                          },
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.primary.withValues(alpha: 0.12),
+                                              borderRadius: BorderRadius.circular(6),
+                                              border: Border.all(
+                                                color: AppColors.primary.withValues(alpha: 0.3),
+                                              ),
+                                            ),
+                                            child: const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.bolt_rounded, size: 12, color: AppColors.primary),
+                                                SizedBox(width: 1),
+                                                Text(
+                                                  'MAX',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: AppColors.primary,
                                                   ),
                                                 ),
-                                              ),
-                                            )
-                                          : null,
-                                      onChanged: (_) => setState(() {}),
-                                      validator: (val) {
-                                        if (val == null || val.trim().isEmpty) return 'Enter quantity';
-                                        final n = double.tryParse(val.trim());
-                                        if (n == null || n <= 0) return 'Enter valid quantity (> 0)';
-                                        if (availableStock <= 0) return 'No milk available in this shift';
-                                        if (n > availableStock) {
-                                          return 'Limit exceeded! Max available is ${availableStock.toStringAsFixed(1)} L';
-                                        }
-                                        return null;
-                                      },
-                                    ),
-                                    _buildQuickQtyChips(availableStock),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-
-                              // Rate Field with Presets
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    CustomTextField(
-                                      label: 'Rate / Liter (₹) *',
-                                      hint: 'e.g. 60.0',
-                                      controller: _rateCtrl,
-                                      readOnly: _recipientType == RecipientType.calfFeeding,
-                                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                      inputFormatters: [
-                                        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                                      ],
-                                      prefixIcon: const Icon(PhosphorIconsRegular.currencyInr, size: 18),
-                                      onChanged: (_) => setState(() {}),
-                                      validator: (val) {
-                                        if (_recipientType == RecipientType.calfFeeding) return null;
-                                        if (val == null || val.trim().isEmpty) return 'Enter rate';
-                                        final n = double.tryParse(val.trim());
-                                        if (n == null || n < 0) return 'Enter valid rate';
-                                        return null;
-                                      },
-                                    ),
-                                    _buildQuickRateChips(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          // -------------------------------------------------
-                          // ESTIMATED TOTAL REVENUE CARD
-                          // -------------------------------------------------
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: isDark ? const Color(0xFF22351B) : const Color(0xFFF1F5EE),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: isDark ? const Color(0xFF334B28) : AppColors.borderLight,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(PhosphorIconsRegular.receipt, size: 20, color: AppColors.primary),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Estimated Total Amount',
-                                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
-                                      ),
-                                      if (_enteredQty > 0 && _rate > 0)
-                                        Text(
-                                          '${_enteredQty.toStringAsFixed(1)} L × ₹ ${_rate.toStringAsFixed(1)}/L',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                                              ],
+                                            ),
                                           ),
                                         ),
-                                    ],
-                                  ),
-                                ),
-                                Text(
-                                  '₹ ${_calculatedTotal.toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ],
+                                      ),
+                                    )
+                                  : null,
+                              onChanged: (_) => setState(() {}),
+                              validator: (val) {
+                                if (val == null || val.trim().isEmpty) return 'Enter quantity';
+                                final n = double.tryParse(val.trim());
+                                if (n == null || n <= 0) return 'Enter valid quantity (> 0)';
+                                if (availableStock <= 0) return 'No milk available in this shift';
+                                if (n > availableStock) {
+                                  return 'Max: ${availableStock.toStringAsFixed(1)} L';
+                                }
+                                return null;
+                              },
                             ),
-                          ),
-                          const SizedBox(height: 14),
+                            if (!isMobile) _buildQuickQtyChips(availableStock),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
 
-                          // Remarks
-                          CustomTextField(
-                            label: 'Remarks (Optional)',
-                            hint: 'Delivery notes, bill reference, invoice no...',
-                            controller: _remarksCtrl,
-                            maxLines: 2,
-                            prefixIcon: const Icon(Icons.notes_rounded, size: 18),
-                          ),
-                        ],
+                      // Rate Field with Presets
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CustomTextField(
+                              label: 'Rate / Liter (₹) *',
+                              hint: '60.0',
+                              controller: _rateCtrl,
+                              readOnly: _recipientType == RecipientType.calfFeeding,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                              ],
+                              prefixIcon: const Icon(PhosphorIconsRegular.currencyInr, size: 18),
+                              onChanged: (_) => setState(() {}),
+                              validator: (val) {
+                                if (_recipientType == RecipientType.calfFeeding) return null;
+                                if (val == null || val.trim().isEmpty) return 'Enter rate';
+                                final n = double.tryParse(val.trim());
+                                if (n == null || n < 0) return 'Enter valid rate';
+                                return null;
+                              },
+                            ),
+                            if (!isMobile) _buildQuickRateChips(),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  // -------------------------------------------------
+                  // ESTIMATED TOTAL REVENUE CARD
+                  // -------------------------------------------------
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E2818) : const Color(0xFFF2F7EE),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark ? const Color(0xFF334B28) : AppColors.primary.withValues(alpha: 0.2),
                       ),
                     ),
-                  );
-                }),
-              ),
-
-              const SizedBox(height: 16),
-              const Divider(height: 1),
-              const SizedBox(height: 16),
-
-              // -------------------------------------------------------------
-              // FOOTER ACTIONS
-              // -------------------------------------------------------------
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  CustomButton(
-                    text: 'Cancel',
-                    variant: ButtonVariant.outlined,
-                    onPressed: _isSubmitting ? null : () => Get.back(),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(PhosphorIconsRegular.receipt, size: 17, color: AppColors.primary),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Estimated Total Amount',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                              ),
+                              if (_enteredQty > 0 && _rate > 0)
+                                Text(
+                                  '${_enteredQty.toStringAsFixed(1)} L × ₹ ${_rate.toStringAsFixed(1)}/L',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '₹ ${_calculatedTotal.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 12),
-                  Obx(() {
-                    final isExceeded = _isExceeded;
-                    final isOutOfStock = _isOutOfStock;
-                    final isBlocked = isExceeded || isOutOfStock;
+                  const SizedBox(height: 14),
 
-                    return CustomButton(
-                      text: isExceeded
-                          ? 'Limit Exceeded'
-                          : (isOutOfStock ? 'Out of Stock' : 'Record Distribution'),
-                      icon: Icons.check_circle_outline_rounded,
-                      isLoading: _isSubmitting,
-                      onPressed: isBlocked || _isSubmitting ? null : _submit,
-                    );
-                  }),
+                  // Remarks
+                  CustomTextField(
+                    label: 'Remarks (Optional)',
+                    hint: 'Delivery notes, bill reference, invoice no...',
+                    controller: _remarksCtrl,
+                    maxLines: 2,
+                    prefixIcon: const Icon(Icons.notes_rounded, size: 18),
+                  ),
+                  const SizedBox(height: 20),
                 ],
               ),
-            ],
+            ),
+          );
+        }),
+      ),
+      footer: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isMobile ? 16 : 24,
+          vertical: isMobile ? 12 : 16,
+        ),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.surfaceDark : Colors.white,
+          border: Border(
+            top: BorderSide(
+              color: isDark ? AppColors.borderDark : AppColors.borderLight,
+              width: 1.0,
+            ),
           ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 1,
+              child: CustomButton(
+                text: 'Cancel',
+                variant: ButtonVariant.outlined,
+                onPressed: _isSubmitting ? null : () => Get.back(),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: Obx(() {
+                final isExceeded = _isExceeded;
+                final isOutOfStock = _isOutOfStock;
+                final isBlocked = isExceeded || isOutOfStock;
+
+                return CustomButton(
+                  text: isExceeded
+                      ? 'Limit Exceeded'
+                      : (isOutOfStock ? 'Out of Stock' : 'Record Distribution'),
+                  icon: Icons.check_circle_outline_rounded,
+                  isLoading: _isSubmitting,
+                  onPressed: isBlocked || _isSubmitting ? null : _submit,
+                );
+              }),
+            ),
+          ],
         ),
       ),
     );
@@ -609,7 +591,75 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
   }
 
   // ---------------------------------------------------------------------------
-  // DATE PICKER ROW
+  // RECIPIENT TYPE SELECTOR (CLEAN DROPDOWN)
+  // ---------------------------------------------------------------------------
+  Widget _buildRecipientTypeSelector(bool isDark) {
+    return CustomDropdownSearch<RecipientType>(
+      label: 'Recipient Type',
+      isRequired: true,
+      items: RecipientType.values,
+      selectedItem: _recipientType,
+      itemAsString: (r) => r.label,
+      prefixIcon: _recipientType.icon,
+      searchable: false,
+      customItemBuilder: (ctx, item, isDisabled, isSelected) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primary.withValues(alpha: 0.1) : null,
+          ),
+          child: Row(
+            children: [
+              Icon(item.icon, size: 17, color: item.color),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  item.label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected ? AppColors.primary : null,
+                  ),
+                ),
+              ),
+              if (isSelected)
+                const Icon(Icons.check_rounded, size: 18, color: AppColors.primary),
+            ],
+          ),
+        );
+      },
+      onChanged: (r) {
+        if (r != null) {
+          setState(() {
+            _recipientType = r;
+            if (r == RecipientType.calfFeeding) {
+              _rateCtrl.text = '0.0';
+              if (_recipientNameCtrl.text.trim().isEmpty) {
+                _recipientNameCtrl.text = 'Gaushala Calves';
+              }
+            } else if (r == RecipientType.staff) {
+              if (_selectedWorker != null) {
+                _recipientNameCtrl.text = _selectedWorker!.name;
+              }
+              if (_rateCtrl.text == '0.0') {
+                _rateCtrl.text = '60.0';
+              }
+            } else {
+              if (_rateCtrl.text == '0.0') {
+                _rateCtrl.text = '60.0';
+              }
+              if (_recipientNameCtrl.text == 'Gaushala Calves') {
+                _recipientNameCtrl.clear();
+              }
+            }
+          });
+        }
+      },
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // DATE PICKER ROW (SLEEK & COMPACT)
   // ---------------------------------------------------------------------------
   Widget _buildDatePickerRow(bool isDark) {
     return InkWell(
@@ -630,8 +680,9 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
         }
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
+          color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade50,
           border: Border.all(
             color: isDark ? AppColors.borderDark : AppColors.borderLight,
           ),
@@ -639,28 +690,28 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
         ),
         child: Row(
           children: [
-            const Icon(PhosphorIconsRegular.calendar, size: 18, color: AppColors.primary),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Milk Date',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+            const Icon(PhosphorIconsRegular.calendar, size: 17, color: AppColors.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Row(
+                children: [
+                  Text(
+                    'Milk Date: ',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                    ),
                   ),
-                ),
-                Text(
-                  DateFormat('dd MMM yyyy').format(_milkDate),
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
-                ),
-              ],
+                  Text(
+                    DateFormat('dd MMM yyyy').format(_milkDate),
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
             ),
-            const Spacer(),
             if (_isToday)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
@@ -668,14 +719,14 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
                 child: const Text(
                   'Today',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.bold,
                     color: AppColors.primary,
                   ),
                 ),
               ),
-            const SizedBox(width: 6),
-            const Icon(Icons.arrow_drop_down, size: 20),
+            const SizedBox(width: 4),
+            const Icon(Icons.arrow_drop_down, size: 20, color: Colors.grey),
           ],
         ),
       ),
@@ -689,17 +740,12 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Shift (Required for Today\'s Milk)',
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
               child: _buildShiftButton(
                 shiftKey: 'morning',
-                label: 'Morning Shift',
+                label: 'Morning',
                 stock: _morningStock,
                 icon: Icons.wb_sunny_rounded,
                 accentColor: const Color(0xFFE98324),
@@ -710,7 +756,7 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
             Expanded(
               child: _buildShiftButton(
                 shiftKey: 'evening',
-                label: 'Evening Shift',
+                label: 'Evening',
                 stock: _eveningStock,
                 icon: Icons.nights_stay_rounded,
                 accentColor: AppColors.primary,
@@ -738,22 +784,22 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
       onTap: () => setState(() => _shift = shiftKey),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected
-              ? accentColor.withValues(alpha: 0.14)
+              ? accentColor.withValues(alpha: 0.12)
               : (isDark ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade50),
           border: Border.all(
             color: isSelected
                 ? accentColor
                 : (isDark ? AppColors.borderDark : AppColors.borderLight),
-            width: isSelected ? 1.8 : 1.0,
+            width: isSelected ? 1.5 : 1.0,
           ),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: isSelected ? accentColor : Colors.grey),
+            Icon(icon, size: 17, color: isSelected ? accentColor : Colors.grey.shade600),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -763,19 +809,18 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
                   Text(
                     label,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                       color: isSelected ? accentColor : (isDark ? Colors.white70 : Colors.black87),
                     ),
                   ),
-                  const SizedBox(height: 2),
                   Text(
                     stock > 0 ? '${stock.toStringAsFixed(1)} L avail.' : '0.0 L (No Stock)',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 10.5,
                       fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
                       color: stock > 0
-                          ? (isSelected ? accentColor : Colors.grey.shade600)
+                          ? (isSelected ? accentColor : (isDark ? AppColors.textMutedDark : AppColors.textMutedLight))
                           : AppColors.error,
                     ),
                   ),
@@ -783,7 +828,7 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
               ),
             ),
             if (isSelected)
-              Icon(Icons.check_circle_rounded, size: 16, color: accentColor),
+              Icon(Icons.check_circle_rounded, size: 15, color: accentColor),
           ],
         ),
       ),
@@ -795,7 +840,7 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
   // ---------------------------------------------------------------------------
   Widget _buildDelayedPoolBanner() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
         color: const Color(0xFFFDF3E9),
         borderRadius: BorderRadius.circular(10),
@@ -804,16 +849,16 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
             decoration: BoxDecoration(
               color: const Color(0xFFE98324),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(5),
             ),
             child: const Text(
-              'Delayed Entry',
+              'Delayed Pool',
               style: TextStyle(
                 color: Colors.white,
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -826,15 +871,15 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
                 const Text(
                   'Distributing from Fridge Milk Pool',
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF9A4C00),
                   ),
                 ),
                 Text(
-                  'Available Pool Stock: ${_fridgeStock.toStringAsFixed(1)} Liters',
+                  'Available: ${_fridgeStock.toStringAsFixed(1)} Liters',
                   style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFFE98324),
                   ),
@@ -848,7 +893,7 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
   }
 
   // ---------------------------------------------------------------------------
-  // STOCK LIMIT MONITOR CARD (LIVE USAGE & EXCEEDED ALERT)
+  // STOCK LIMIT MONITOR STRIP (COMPACT & REAL-TIME)
   // ---------------------------------------------------------------------------
   Widget _buildStockLimitCard(bool isDark, double availableStock) {
     final entered = _enteredQty;
@@ -862,71 +907,98 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
         : (isDark ? const Color(0xFF1E2818) : const Color(0xFFF4F7F1));
 
     final cardBorder = isOut || isExceeded
-        ? AppColors.error.withValues(alpha: 0.6)
-        : AppColors.primary.withValues(alpha: 0.25);
+        ? AppColors.error.withValues(alpha: 0.5)
+        : AppColors.primary.withValues(alpha: 0.2);
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: cardBorder, width: isExceeded ? 1.5 : 1.0),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header Row with Status Badge
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
                   color: isOut || isExceeded
                       ? AppColors.error.withValues(alpha: 0.15)
                       : AppColors.primary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Icon(
-                  isOut || isExceeded ? Icons.warning_amber_rounded : PhosphorIconsRegular.shieldCheck,
-                  size: 16,
+                  isOut || isExceeded
+                      ? Icons.warning_amber_rounded
+                      : PhosphorIconsRegular.shieldCheck,
+                  size: 15,
                   color: isOut || isExceeded ? AppColors.error : AppColors.primary,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _isToday
-                          ? '${_shift.capitalizeFirst} Shift Stock Limit'
-                          : 'Fridge Leftover Pool Limit',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.bold,
-                        color: isOut || isExceeded
-                            ? AppColors.error
-                            : (isDark ? Colors.white : AppColors.textPrimaryLight),
-                      ),
-                    ),
-                    Text(
-                      isOut
-                          ? 'Zero milk stock available in this shift'
-                          : (isExceeded
-                              ? 'Entered quantity exceeds shift stock limit!'
-                              : 'Limit: ${availableStock.toStringAsFixed(1)} L max distribution'),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: isOut || isExceeded
-                            ? AppColors.error
-                            : (isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
-                      ),
-                    ),
-                  ],
-                ),
+                child: isOut
+                    ? const Text(
+                        'No stock available in this shift',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.error,
+                        ),
+                      )
+                    : (isExceeded
+                        ? Text(
+                            'Exceeds limit by ${(entered - availableStock).toStringAsFixed(1)} L!',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.error,
+                            ),
+                          )
+                        : Row(
+                            children: [
+                              Text(
+                                'Available: ',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                                ),
+                              ),
+                              Text(
+                                '${availableStock.toStringAsFixed(1)} L',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              if (entered > 0) ...[
+                                Text(
+                                  '  •  Left: ',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                                  ),
+                                ),
+                                Text(
+                                  '${remaining.clamp(0.0, double.infinity).toStringAsFixed(1)} L',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: remaining <= 0
+                                        ? const Color(0xFFE98324)
+                                        : const Color(0xFF16A34A),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          )),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                 decoration: BoxDecoration(
                   color: isOut
                       ? AppColors.error
@@ -935,79 +1007,35 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
                           : (entered >= availableStock && availableStock > 0
                               ? const Color(0xFFE98324)
                               : (entered > 0 ? AppColors.primary : Colors.grey.shade600))),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  isOut
-                      ? 'OUT OF STOCK'
-                      : (isExceeded
-                          ? 'LIMIT EXCEEDED'
-                          : (entered >= availableStock && availableStock > 0
-                              ? '100% USED'
-                              : (entered > 0
-                                  ? '${(percent * 100).toStringAsFixed(0)}% ALLOCATED'
-                                  : 'READY'))),
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                    letterSpacing: 0.3,
-                  ),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                isOut
+                    ? 'EMPTY'
+                    : (isExceeded
+                        ? 'EXCEEDED'
+                        : (entered >= availableStock && availableStock > 0
+                            ? '100% USED'
+                            : (entered > 0
+                                ? '${(percent * 100).toStringAsFixed(0)}% USED'
+                                : 'LIMIT: ${availableStock.toStringAsFixed(1)}L'))),
+                style: const TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                  letterSpacing: 0.3,
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // 3 Metric Stat Columns: Limit | Out (Entered) | Remaining Balance
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
-            decoration: BoxDecoration(
-              color: isDark ? Colors.black26 : Colors.white.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(8),
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _buildStockStatItem(
-                    label: 'Available Limit',
-                    value: '${availableStock.toStringAsFixed(1)} L',
-                    color: isDark ? Colors.white : Colors.black87,
-                  ),
-                ),
-                Container(width: 1, height: 26, color: Colors.grey.withValues(alpha: 0.2)),
-                Expanded(
-                  child: _buildStockStatItem(
-                    label: 'Out Quantity',
-                    value: '${entered.toStringAsFixed(1)} L',
-                    color: isExceeded ? AppColors.error : AppColors.primary,
-                  ),
-                ),
-                Container(width: 1, height: 26, color: Colors.grey.withValues(alpha: 0.2)),
-                Expanded(
-                  child: _buildStockStatItem(
-                    label: 'Remaining Stock',
-                    value: isExceeded
-                        ? '-${(entered - availableStock).toStringAsFixed(1)} L'
-                        : '${remaining.clamp(0.0, double.infinity).toStringAsFixed(1)} L',
-                    color: isExceeded
-                        ? AppColors.error
-                        : (remaining <= 0 && entered > 0
-                            ? const Color(0xFFE98324)
-                            : const Color(0xFF16A34A)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Progress Bar
+          ],
+        ),
+        if (availableStock > 0 && !isOut) ...[
+          const SizedBox(height: 7),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(3),
             child: LinearProgressIndicator(
               value: percent,
-              minHeight: 6,
+              minHeight: 4,
               backgroundColor: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.08),
               valueColor: AlwaysStoppedAnimation<Color>(
                 isExceeded
@@ -1018,79 +1046,11 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
               ),
             ),
           ),
-
-          // Warning messages
-          if (isExceeded) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Icon(Icons.error_outline_rounded, size: 14, color: AppColors.error),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Entered quantity exceeds shift limit by ${(entered - availableStock).toStringAsFixed(1)} L! You cannot distribute more than available stock.',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.error,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ] else if (isOut) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Icon(Icons.warning_amber_rounded, size: 14, color: AppColors.error),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'No milk available for ${_isToday ? '$_shift shift' : 'fridge pool'}. Record milk production first before recording distribution.',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.error,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
-      ),
-    );
-  }
-
-  Widget _buildStockStatItem({
-    required String label,
-    required String value,
-    required Color color,
-  }) {
-    return Column(
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w500,
-            color: Colors.grey.shade600,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
-          textAlign: TextAlign.center,
-        ),
       ],
-    );
-  }
+    ),
+  );
+}
 
   // ---------------------------------------------------------------------------
   // QUICK QUANTITY CHIPS (25%, 50%, 75%, MAX)
@@ -1106,135 +1066,108 @@ class _AddDistributionDialogState extends State<AddDistributionDialog> {
     ];
 
     return Padding(
-      padding: const EdgeInsets.only(top: 8.0),
-      child: Row(
-        children: [
-          Text(
-            'Quick Limit:',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey.shade600,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: presets.map((p) {
-                  final double fraction = p['fraction'] as double;
-                  final double qty = double.parse((availableStock * fraction).toStringAsFixed(1));
-                  final String qtyStr = qty.toStringAsFixed(1);
-                  final bool isSelected = _qtyCtrl.text.trim() == qtyStr;
+      padding: const EdgeInsets.only(top: 6.0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Row(
+          children: presets.map((p) {
+            final double fraction = p['fraction'] as double;
+            final double qty = double.parse((availableStock * fraction).toStringAsFixed(1));
+            final String qtyStr = qty.toStringAsFixed(1);
+            final bool isSelected = _qtyCtrl.text.trim() == qtyStr;
 
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6.0),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () {
-                        _qtyCtrl.text = qtyStr;
-                        setState(() {});
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.primary
-                              : AppColors.primary.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isSelected
-                                ? AppColors.primary
-                                : AppColors.primary.withValues(alpha: 0.25),
-                          ),
-                        ),
-                        child: Text(
-                          '${p['label']} (${qtyStr}L)',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                            color: isSelected ? Colors.white : AppColors.primary,
-                          ),
-                        ),
-                      ),
+            return Padding(
+              padding: const EdgeInsets.only(right: 5.0),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () {
+                  _qtyCtrl.text = qtyStr;
+                  setState(() {});
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppColors.primary
+                        : AppColors.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.primary.withValues(alpha: 0.22),
                     ),
-                  );
-                }).toList(),
+                  ),
+                  child: Text(
+                    p['label'] as String,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                      color: isSelected ? Colors.white : AppColors.primary,
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ],
+            );
+          }).toList(),
+        ),
       ),
     );
   }
 
   // ---------------------------------------------------------------------------
-  // QUICK RATE CHIPS (₹50, ₹55, ₹60, ₹65, ₹70)
+  // QUICK RATE CHIPS (₹50, ₹55, ₹60, ₹65)
   // ---------------------------------------------------------------------------
   Widget _buildQuickRateChips() {
     if (_recipientType == RecipientType.calfFeeding) return const SizedBox.shrink();
 
-    final rates = [50.0, 55.0, 60.0, 65.0, 70.0];
+    final rates = [50.0, 55.0, 60.0, 65.0];
 
     return Padding(
-      padding: const EdgeInsets.only(top: 8.0),
-      child: Row(
-        children: [
-          Text(
-            'Rates:',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey.shade600,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: rates.map((r) {
-                  final str = r.toStringAsFixed(1);
-                  final isSelected = _rateCtrl.text.trim() == str ||
-                      _rateCtrl.text.trim() == r.toStringAsFixed(0);
+      padding: const EdgeInsets.only(top: 6.0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Row(
+          children: rates.map((r) {
+            final str = r.toStringAsFixed(1);
+            final isSelected = _rateCtrl.text.trim() == str ||
+                _rateCtrl.text.trim() == r.toStringAsFixed(0);
 
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6.0),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () {
-                        _rateCtrl.text = str;
-                        setState(() {});
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? const Color(0xFF384C28)
-                              : Colors.grey.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isSelected ? const Color(0xFF384C28) : Colors.grey.shade300,
-                          ),
-                        ),
-                        child: Text(
-                          '₹${r.toInt()}',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                            color: isSelected ? Colors.white : Colors.grey.shade800,
-                          ),
-                        ),
-                      ),
+            return Padding(
+              padding: const EdgeInsets.only(right: 5.0),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () {
+                  _rateCtrl.text = str;
+                  setState(() {});
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppColors.primary
+                        : Colors.grey.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: isSelected ? AppColors.primary : Colors.grey.shade300,
                     ),
-                  );
-                }).toList(),
+                  ),
+                  child: Text(
+                    '₹${r.toInt()}',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                      color: isSelected ? Colors.white : Colors.grey.shade800,
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ],
+            );
+          }).toList(),
+        ),
       ),
     );
   }

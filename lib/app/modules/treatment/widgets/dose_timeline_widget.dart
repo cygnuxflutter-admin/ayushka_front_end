@@ -486,7 +486,7 @@ class DoseTimelineWidget extends StatelessWidget {
                 // Date & Time Chip
                 Container(
                   constraints: BoxConstraints(
-                    maxWidth: isMobile ? 180 : 320,
+                    maxWidth: isMobile ? 260 : 320,
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
                   decoration: BoxDecoration(
@@ -546,7 +546,7 @@ class DoseTimelineWidget extends StatelessWidget {
                       style: TextStyle(fontSize: 12, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
                     ),
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: isMobile ? 160 : 350),
+                      constraints: BoxConstraints(maxWidth: isMobile ? 220 : 350),
                       child: Text(
                         dose.administeredBy != null && dose.administeredBy!.isNotEmpty
                             ? dose.administeredBy!

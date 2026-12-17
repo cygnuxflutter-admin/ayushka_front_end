@@ -17,6 +17,7 @@ import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../cow/widgets/shed_transfer_history_dialog.dart';
+import 'views/add_shed_screen.dart';
 import 'views/edit_shed_screen.dart';
 
 /// Controller managing Sheds Master state, operations, and navigation.
@@ -439,6 +440,12 @@ class ShedController extends GetxController {
       );
       return;
     }
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AddShedScreen()),
+      );
+      return;
+    }
     final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController();
     final numberController = TextEditingController();
@@ -836,7 +843,7 @@ class ShedController extends GetxController {
               ],
             ),
             content: Text(
-              'Are you sure you want to delete "${shed.shedName}" (${shed.shedNumber})? This action cannot be undone.',
+              'Are you sure you want to delete "${shed.display}"? This action cannot be undone.',
             ),
             actions: [
               TextButton(

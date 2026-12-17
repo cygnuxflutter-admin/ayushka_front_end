@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../../app/core/values/app_colors.dart';
+import '../../../../app/core/widgets/adaptive_dialog_frame.dart';
 import '../../../../app/core/widgets/custom_loader.dart';
 import '../../../../app/core/widgets/custom_snackbar.dart';
 import '../../../data/models/treatment_model.dart';
@@ -32,7 +33,7 @@ class TreatmentDetailsDialog extends StatefulWidget {
     CowTreatmentModel? treatment,
     String? treatmentId,
   }) {
-    return showDialog<bool>(
+    return showAppAdaptiveDialog<bool>(
       context: context,
       barrierDismissible: true,
       builder: (ctx) => TreatmentDetailsDialog(
@@ -159,43 +160,18 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
     final screenHeight = mediaQuery.size.height;
     final isMobile = screenWidth < 768;
 
-    return PopScope(
-      canPop: true,
-      onPopInvokedWithResult: (didPop, result) {
-        // Can be used if necessary
-      },
-      child: Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: isMobile ? 12 : 28,
-          vertical: isMobile ? 16 : 24,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 1100,
-            maxHeight: screenHeight * 0.92,
-          ),
-          child: Column(
-            children: [
-              // Dialog Header
-              _buildHeader(context, isDark, isMobile),
-
-              // Dialog Body
-              Expanded(
-                child: _isLoading
-                    ? const Center(
-                        child: CustomBrandedSpinner(message: 'Loading case medical records...'),
-                      )
-                    : _currentTreatment == null
-                        ? _buildNotFoundView()
-                        : _buildDialogContent(context, _currentTreatment!, isDark, isMobile),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return AdaptiveDialogFrame(
+      title: 'Treatment Case Details',
+      header: _buildHeader(context, isDark, isMobile),
+      maxWidth: 1100,
+      maxHeight: screenHeight * 0.92,
+      body: _isLoading
+          ? const Center(
+              child: CustomBrandedSpinner(message: 'Loading case medical records...'),
+            )
+          : _currentTreatment == null
+              ? _buildNotFoundView()
+              : _buildDialogContent(context, _currentTreatment!, isDark, isMobile),
     );
   }
 
@@ -351,11 +327,6 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
               ),
             ] else ...[
               IconButton(
-                icon: const Icon(PhosphorIconsRegular.printer, size: 20),
-                tooltip: 'Export Summary',
-                onPressed: _printMedicalSummary,
-              ),
-              IconButton(
                 icon: const Icon(PhosphorIconsRegular.arrowsClockwise, size: 20),
                 tooltip: 'Change Status',
                 onPressed: _changeStatus,
@@ -405,7 +376,7 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
               onAdministerDose: _administerDose,
             )
           else
-            _buildPrescriptionHistoryView(context, t, isDark),
+            _buildPrescriptionHistoryView(context, t, isDark, isMobile),
         ],
       ),
     );
@@ -421,7 +392,7 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
     bool isMobile,
   ) {
     final cowSummaryGrid = Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(isMobile ? 12 : 14),
       decoration: BoxDecoration(
         color: isDark ? AppColors.cardDark : const Color(0xFFF9FAF7),
         borderRadius: BorderRadius.circular(12),
@@ -434,33 +405,75 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
             children: [
               const Icon(PhosphorIconsRegular.cow, size: 18, color: AppColors.primary),
               const SizedBox(width: 8),
-              const Text('Cattle Profile Summary', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              const Spacer(),
-              Text(
-                'Gender: ${t.cowIsFemale ? 'Female' : 'Male'}',
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              const Expanded(
+                child: Text(
+                  'Cattle Profile Summary',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  t.cowIsFemale ? '♀ Female' : '♂ Male',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? AppColors.textMutedDark : Colors.grey.shade700,
+                  ),
+                ),
               ),
             ],
           ),
           const Divider(height: 16),
-          Wrap(
-            spacing: 16,
-            runSpacing: 10,
-            children: [
-              _buildInfoPill('Tag ID', t.displayCowTag, isBold: true),
-              _buildInfoPill('Calf Name', t.displayCowName),
-              _buildInfoPill('Shed', t.cowShedName ?? 'Unassigned'),
-              _buildInfoPill('Breed', t.cowBreedName ?? 'Not specified'),
-              if (t.cowWeight != null && t.cowWeight! > 0)
-                _buildInfoPill('Weight', '${t.cowWeight} kg'),
+          if (isMobile) ...[
+            Row(
+              children: [
+                Expanded(child: _buildInfoPill('Tag ID', t.displayCowTag, isBold: true)),
+                Expanded(child: _buildInfoPill('Calf Name', (t.cowCalfName?.trim().isNotEmpty == true) ? t.cowCalfName!.trim() : 'N/A')),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: _buildInfoPill('Shed', t.cowShedName ?? 'Unassigned')),
+                Expanded(child: _buildInfoPill('Breed', t.cowBreedName ?? 'Not specified')),
+              ],
+            ),
+            if (t.cowWeight != null && t.cowWeight! > 0) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: _buildInfoPill('Weight', '${t.cowWeight} kg')),
+                  const Spacer(),
+                ],
+              ),
             ],
-          ),
+          ] else ...[
+            Wrap(
+              spacing: 18,
+              runSpacing: 10,
+              children: [
+                _buildInfoPill('Tag ID', t.displayCowTag, isBold: true),
+                _buildInfoPill('Calf Name', (t.cowCalfName?.trim().isNotEmpty == true) ? t.cowCalfName!.trim() : 'N/A'),
+                _buildInfoPill('Shed', t.cowShedName ?? 'Unassigned'),
+                _buildInfoPill('Breed', t.cowBreedName ?? 'Not specified'),
+                if (t.cowWeight != null && t.cowWeight! > 0)
+                  _buildInfoPill('Weight', '${t.cowWeight} kg'),
+              ],
+            ),
+          ],
         ],
       ),
     );
 
     final doctorInfoCard = Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(isMobile ? 12 : 14),
       decoration: BoxDecoration(
         color: isDark ? AppColors.cardDark : const Color(0xFFF9FAF7),
         borderRadius: BorderRadius.circular(12),
@@ -473,10 +486,16 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
             children: [
               const Icon(PhosphorIconsRegular.stethoscope, size: 18, color: AppColors.primary),
               const SizedBox(width: 8),
-              const Text('Attending Veterinary Doctor', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              const Spacer(),
+              Expanded(
+                child: Text(
+                  isMobile ? 'Attending Doctor' : 'Attending Veterinary Doctor',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(6),
@@ -489,15 +508,37 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
             ],
           ),
           const Divider(height: 16),
-          Wrap(
-            spacing: 16,
-            runSpacing: 10,
-            children: [
-              _buildInfoPill('Doctor Name', t.doctorName.isNotEmpty ? t.doctorName : 'In-House Vet', isBold: true),
-              _buildInfoPill('Contact', t.doctorContact.isNotEmpty ? t.doctorContact : 'N/A'),
-              _buildInfoPill('Doses Progress', '${t.completedDoses} / ${t.totalDoses} doses given'),
-            ],
-          ),
+          if (isMobile) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: _buildInfoPill(
+                    'Doctor Name',
+                    t.doctorName.isNotEmpty ? t.doctorName : 'In-House Vet',
+                    isBold: true,
+                  ),
+                ),
+                Expanded(
+                  child: _buildInfoPill(
+                    'Contact',
+                    t.doctorContact.isNotEmpty ? t.doctorContact : 'N/A',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _buildInfoPill('Doses Progress', '${t.completedDoses} / ${t.totalDoses} doses given'),
+          ] else ...[
+            Wrap(
+              spacing: 16,
+              runSpacing: 10,
+              children: [
+                _buildInfoPill('Doctor Name', t.doctorName.isNotEmpty ? t.doctorName : 'In-House Vet', isBold: true),
+                _buildInfoPill('Contact', t.doctorContact.isNotEmpty ? t.doctorContact : 'N/A'),
+                _buildInfoPill('Doses Progress', '${t.completedDoses} / ${t.totalDoses} doses given'),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -582,32 +623,69 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
           if (t.symptoms.isNotEmpty || (t.diagnosisNotes != null && t.diagnosisNotes!.isNotEmpty)) ...[
             const SizedBox(height: 14),
             Container(
+              width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: isDark ? AppColors.cardDark : const Color(0xFFF3F7EF),
                 borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isDark ? AppColors.borderDark : const Color(0xFFE2EBDC),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (t.symptoms.isNotEmpty)
+                  if (t.symptoms.isNotEmpty) ...[
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Symptoms: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                        Expanded(
-                          child: Text(
-                            t.symptoms.join(', '),
-                            style: const TextStyle(fontSize: 12),
-                          ),
+                        const Icon(PhosphorIconsRegular.heartbeat, size: 14, color: AppColors.primary),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'Symptoms Observed:',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: t.symptoms.map((symptom) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: isDark ? Colors.white10 : Colors.white,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: isDark ? Colors.white12 : const Color(0xFFD6E2CE),
+                            ),
+                          ),
+                          child: Text(
+                            symptom,
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
                   if (t.diagnosisNotes != null && t.diagnosisNotes!.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Diagnosis Remarks: ${t.diagnosisNotes}',
-                      style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
+                    if (t.symptoms.isNotEmpty) const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(PhosphorIconsRegular.note, size: 14, color: Colors.grey),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Remarks: ${t.diagnosisNotes}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontStyle: FontStyle.italic,
+                              color: isDark ? AppColors.textMutedDark : Colors.grey.shade700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -631,6 +709,8 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
             fontSize: 12.5,
             fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
           ),
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1,
         ),
       ],
     );
@@ -646,24 +726,46 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
         color: isDark ? AppColors.cardDark : const Color(0xFFF0F4EC),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildTabButton(
-            index: 0,
-            label: isMobile ? 'Dose Timeline' : 'Visual Dose Timeline & Administration',
-            icon: PhosphorIconsRegular.calendarDots,
-            isSelected: _selectedTab == 0,
-          ),
-          const SizedBox(width: 4),
-          _buildTabButton(
-            index: 1,
-            label: isMobile ? 'Prescriptions' : 'Prescription & Medicine History',
-            icon: PhosphorIconsRegular.pill,
-            isSelected: _selectedTab == 1,
-          ),
-        ],
-      ),
+      child: isMobile
+          ? Row(
+              children: [
+                Expanded(
+                  child: _buildTabButton(
+                    index: 0,
+                    label: 'Dose Timeline',
+                    icon: PhosphorIconsRegular.calendarDots,
+                    isSelected: _selectedTab == 0,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: _buildTabButton(
+                    index: 1,
+                    label: 'Prescriptions',
+                    icon: PhosphorIconsRegular.pill,
+                    isSelected: _selectedTab == 1,
+                  ),
+                ),
+              ],
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildTabButton(
+                  index: 0,
+                  label: 'Visual Dose Timeline & Administration',
+                  icon: PhosphorIconsRegular.calendarDots,
+                  isSelected: _selectedTab == 0,
+                ),
+                const SizedBox(width: 4),
+                _buildTabButton(
+                  index: 1,
+                  label: 'Prescription & Medicine History',
+                  icon: PhosphorIconsRegular.pill,
+                  isSelected: _selectedTab == 1,
+                ),
+              ],
+            ),
     );
   }
 
@@ -678,7 +780,8 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
       borderRadius: BorderRadius.circular(10),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected ? Colors.white : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
@@ -694,6 +797,7 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               icon,
@@ -701,12 +805,16 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
               color: isSelected ? AppColors.primary : Colors.grey.shade600,
             ),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected ? AppColors.primary : Colors.grey.shade700,
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  color: isSelected ? AppColors.primary : Colors.grey.shade700,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
@@ -715,8 +823,6 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
     );
   }
 
-
-
   // ---------------------------------------------------------------------------
   // PRESCRIPTION & MEDICINE HISTORY
   // ---------------------------------------------------------------------------
@@ -724,6 +830,7 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
     BuildContext context,
     CowTreatmentModel t,
     bool isDark,
+    bool isMobile,
   ) {
     // Collect all medicines administered across all doses
     final List<Map<String, dynamic>> allMeds = [];
@@ -754,7 +861,7 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
     }
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(isMobile ? 14 : 18),
       decoration: BoxDecoration(
         color: isDark ? AppColors.surfaceDark : Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -767,14 +874,28 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
             children: [
               const Icon(PhosphorIconsRegular.prescription, color: AppColors.primary, size: 20),
               const SizedBox(width: 8),
-              const Text(
-                'Prescription & Medicine Administration History',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              Expanded(
+                child: Text(
+                  isMobile ? 'Prescriptions Log' : 'Prescription & Medicine Administration History',
+                  style: TextStyle(fontSize: isMobile ? 14 : 15, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
-              Text(
-                '${allMeds.length} Prescriptions Logged',
-                style: TextStyle(fontSize: 12, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '${allMeds.length}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                  ),
+                ),
               ),
             ],
           ),
@@ -784,6 +905,107 @@ class _TreatmentDetailsDialogState extends State<TreatmentDetailsDialog> {
             const Padding(
               padding: EdgeInsets.all(24.0),
               child: Center(child: Text('No medicines recorded in this case.')),
+            )
+          else if (isMobile)
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: allMeds.length,
+              separatorBuilder: (ctx, i) => const SizedBox(height: 10),
+              itemBuilder: (ctx, idx) {
+                final entry = allMeds[idx];
+                final DoseMedicineModel m = entry['medicine'] as DoseMedicineModel;
+                final int doseNum = entry['doseNumber'] as int;
+                final DateTime? dt = entry['date'] as DateTime?;
+                final String staff = entry['administeredBy'] as String;
+
+                return Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.cardDark : const Color(0xFFF9FAF7),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'Dose $doseNum',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              m.medicineName,
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: m.isStockItem
+                                  ? AppColors.primary.withValues(alpha: 0.1)
+                                  : AppColors.warningBg,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              m.isStockItem ? 'Stock' : 'Outside',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: m.isStockItem ? AppColors.primary : AppColors.warning,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Text(
+                            '${m.dosage} ${m.unit} • ${m.route}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark ? AppColors.textMutedDark : Colors.grey.shade700,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            staff,
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                      if (dt != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          DateFormat('dd MMM yyyy, hh:mm a').format(dt),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
             )
           else
             SingleChildScrollView(

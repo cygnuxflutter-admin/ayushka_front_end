@@ -55,5 +55,36 @@ void main() {
       );
       expect(user.isSuperAdmin, isFalse);
     });
+
+    test('User status filter classifications: active, inactive, admin', () {
+      const activeUser = UserModel(
+        id: 'user_active',
+        name: 'Worker John',
+        email: 'john@gmail.com',
+        role: 'Worker',
+        isActive: true,
+      );
+
+      const inactiveUser = UserModel(
+        id: 'user_inactive',
+        name: 'Ex Worker',
+        email: 'ex@gmail.com',
+        role: 'Worker',
+        isActive: false,
+      );
+
+      const adminUser = UserModel(
+        id: 'user_admin',
+        name: 'Farm Manager',
+        email: 'manager@gmail.com',
+        role: 'Admin',
+        isActive: true,
+      );
+
+      expect(activeUser.isActive, isTrue);
+      expect(inactiveUser.isActive, isFalse);
+      expect(adminUser.isAdmin, isTrue);
+      expect(activeUser.isAdmin, isFalse);
+    });
   });
 }

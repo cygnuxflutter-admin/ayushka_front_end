@@ -6,6 +6,7 @@ import '../../core/values/app_colors.dart';
 import '../../core/values/app_constants.dart';
 import '../../core/widgets/global_gaushala_selector.dart';
 import '../../core/widgets/header_user_profile_badge.dart';
+import '../../data/services/gaushala_session_service.dart';
 import '../../routes/app_routes.dart';
 import '../notification/widgets/notification_bell_widget.dart';
 import 'dashboard_controller.dart';
@@ -115,11 +116,103 @@ class DashboardScreen extends GetView<DashboardController> {
   // MOBILE SCAFFOLD
   // -------------------------------------------------------------
   Widget _buildMobileScaffold(BuildContext context) {
+    final GlobalKey<ScaffoldState> mobileScaffoldKey = GlobalKey<ScaffoldState>();
+    final gaushalaService = Get.isRegistered<GaushalaSessionService>()
+        ? Get.find<GaushalaSessionService>()
+        : null;
+
     return Scaffold(
+      key: mobileScaffoldKey,
       appBar: AppBar(
-        title: const Text(
-          AppConstants.appName,
-          style: TextStyle(fontWeight: FontWeight.bold),
+        titleSpacing: 0,
+        title: InkWell(
+          onTap: (gaushalaService?.canChangeGaushala ?? false)
+              ? () => MobileDrawer.showGaushalaPicker(context)
+              : null,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(width: 4),
+                Container(
+                  height: 32,
+                  width: 32,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 4,
+                      ),
+                    ],
+                  ),
+                  child: Image.asset(
+                    AppConstants.logoIconPath,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text(
+                        AppConstants.appName,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                          letterSpacing: -0.3,
+                          height: 1.15,
+                        ),
+                      ),
+                      if (gaushalaService != null)
+                        Obx(() {
+                          final name = gaushalaService.selectedGaushalaName;
+                          final canChange = gaushalaService.canChangeGaushala;
+
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                PhosphorIconsRegular.barn,
+                                size: 11,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                              if (canChange) ...[
+                                const SizedBox(width: 1),
+                                const Icon(
+                                  Icons.arrow_drop_down_rounded,
+                                  size: 14,
+                                  color: AppColors.primary,
+                                ),
+                              ],
+                            ],
+                          );
+                        }),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
         actions: [
           const NotificationBellWidget(),
@@ -128,7 +221,7 @@ class DashboardScreen extends GetView<DashboardController> {
             onPressed: controller.refreshFarmData,
             tooltip: 'Refresh Farm Data',
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
         ],
       ),
       drawer: Obx(
@@ -137,9 +230,14 @@ class DashboardScreen extends GetView<DashboardController> {
           onLogout: controller.logout,
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
-        child: MobileDashboardView(controller: controller),
+      body: RefreshIndicator(
+        onRefresh: () async => controller.refreshFarmData(),
+        color: AppColors.primary,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
+          child: MobileDashboardView(controller: controller),
+        ),
       ),
     );
   }
@@ -475,3 +573,4 @@ class _ShortcutItem {
     required this.color,
   });
 }
+

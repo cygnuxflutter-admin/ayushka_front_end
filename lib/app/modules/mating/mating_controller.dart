@@ -68,6 +68,65 @@ class MatingController extends GetxController {
 
   bool get hasMoreMobileItems => (mobilePage.value * rowsPerPage.value) < filteredMatings.length;
 
+  /// Get all unique cattle with repeat breeding condition (>= 3 attempts or 3 failed services)
+  List<CowMatingModel> get allRepeatBreeders {
+    final Map<String, List<CowMatingModel>> byCow = {};
+    for (final m in matings) {
+      byCow.putIfAbsent(m.cowId, () => []).add(m);
+    }
+    final Set<String> repeatCowIds = {};
+    for (final entry in byCow.entries) {
+      final cowMatings = entry.value;
+      final failedCount = cowMatings.where((m) => m.status == MatingStatus.failed).length;
+      final hasHighAlert = cowMatings.any((m) => m.isHighAlert || m.attemptCount >= 3);
+      final nonCalvedAttempts = cowMatings.where((m) => m.status != MatingStatus.calved).length;
+      if (failedCount >= 3 || hasHighAlert || nonCalvedAttempts >= 3) {
+        repeatCowIds.add(entry.key);
+      }
+    }
+    final list = <CowMatingModel>[...repeatBreederAlerts];
+    for (final m in matings) {
+      if (repeatCowIds.contains(m.cowId) && !list.any((r) => r.id == m.id)) {
+        list.add(m);
+      }
+    }
+    return list;
+  }
+
+  int get allRepeatBreedersCount => allRepeatBreeders.length;
+
+  /// Get pending PD checks (from alerts or calculated from matings where status is PENDING_PD)
+  List<CowMatingModel> get allPendingPDs {
+    final list = <CowMatingModel>[...pendingPDAlerts];
+    for (final m in matings) {
+      if (m.isPendingPD && !list.any((p) => p.id == m.id)) {
+        list.add(m);
+      }
+    }
+    return list;
+  }
+
+  int get allPendingPDsCount => allPendingPDs.length;
+
+  /// Calculate mating attempts for a specific cow since her last successful calving
+  int getMatingAttemptsForCow(String cowId) {
+    final cowMatings = matings.where((m) => m.cowId == cowId).toList()
+      ..sort((a, b) => (b.matingDate ?? DateTime(2000)).compareTo(a.matingDate ?? DateTime(2000)));
+    int count = 0;
+    for (final m in cowMatings) {
+      if (m.status == MatingStatus.calved) break;
+      count++;
+    }
+    return count;
+  }
+
+  /// Get the most recent mating record for a specific cow
+  CowMatingModel? getLastMatingForCow(String cowId) {
+    final cowMatings = matings.where((m) => m.cowId == cowId).toList()
+      ..sort((a, b) => (b.matingDate ?? DateTime(2000)).compareTo(a.matingDate ?? DateTime(2000)));
+    return cowMatings.isNotEmpty ? cowMatings.first : null;
+  }
+
   /// Client-side filtered list of matings (instantly respects search query, status, type, etc.)
   List<CowMatingModel> get filteredMatings {
     final query = searchQuery.value.trim().toLowerCase();
@@ -89,8 +148,9 @@ class MatingController extends GetxController {
       }
 
       // 3. Repeat Breeder Filter
-      if (isRepeatOnly && !m.isHighAlert) {
-        return false;
+      if (isRepeatOnly) {
+        final isRepeatCow = m.isHighAlert || m.attemptCount >= 3 || getMatingAttemptsForCow(m.cowId) >= 3;
+        if (!isRepeatCow) return false;
       }
 
       // 4. Date Range Filter

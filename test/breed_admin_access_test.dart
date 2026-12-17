@@ -74,7 +74,6 @@ void main() {
   late StorageService storageService;
   late _MockBreedApiService apiService;
   late PermissionService permissionService;
-  late GaushalaSessionService gaushalaSessionService;
 
   setUp(() async {
     Get.reset();
@@ -84,7 +83,7 @@ void main() {
     apiService = Get.put<_MockBreedApiService>(_MockBreedApiService());
     Get.put<ApiService>(apiService);
     permissionService = Get.put(PermissionService());
-    gaushalaSessionService = Get.put(GaushalaSessionService());
+    Get.put(GaushalaSessionService());
   });
 
   tearDown(() {

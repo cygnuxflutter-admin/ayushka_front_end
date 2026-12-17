@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../core/values/app_colors.dart';
+import '../../../core/widgets/adaptive_dialog_frame.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_dropdown_search.dart';
 import '../../../core/widgets/custom_loader.dart';
@@ -14,6 +15,7 @@ import '../../../data/models/cow_model.dart';
 import '../../../data/models/worker_model.dart';
 import '../../../data/services/api_service.dart';
 import '../../../data/services/gaushala_session_service.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../mating_controller.dart';
 
 /// Modal dialog to edit an existing Cow Mating record.
@@ -26,7 +28,7 @@ class EditMatingDialog extends StatefulWidget {
   });
 
   static Future<bool?> show(BuildContext context, CowMatingModel mating) {
-    return showDialog<bool>(
+    return showAppAdaptiveDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => EditMatingDialog(mating: mating),
@@ -174,7 +176,7 @@ class _EditMatingDialogState extends State<EditMatingDialog> {
       return;
     }
 
-    // 2. Cannot be after existing PD check date
+    // 2. Cannot be after existing PD check date and must respect 28-day minimum window
     if (widget.mating.pdDate != null) {
       final pdDay = DateTime(
         widget.mating.pdDate!.year,
@@ -188,9 +190,17 @@ class _EditMatingDialogState extends State<EditMatingDialog> {
         );
         return;
       }
+      final diff = pdDay.difference(matingDay).inDays;
+      if (diff < CowMatingModel.minPDCheckDays) {
+        CustomSnackbar.showError(
+          title: 'Invalid PD Window ($diff Days)',
+          message: 'Mating date produces an invalid PD interval ($diff days < 28 days required). PD was recorded on ${DateFormat('dd MMM yyyy').format(pdDay)}.',
+        );
+        return;
+      }
     }
 
-    // 3. Cannot be after existing Calving date
+    // 3. Cannot violate fixed gestation duration if calving is recorded
     if (widget.mating.actualCalvingDate != null) {
       final calvingDay = DateTime(
         widget.mating.actualCalvingDate!.year,
@@ -201,6 +211,14 @@ class _EditMatingDialogState extends State<EditMatingDialog> {
         CustomSnackbar.showError(
           title: 'Date Inconsistency',
           message: 'Mating date cannot be after the recorded Calving date (${DateFormat('dd MMM yyyy').format(calvingDay)}).',
+        );
+        return;
+      }
+      final gestationDays = calvingDay.difference(matingDay).inDays;
+      if (gestationDays < CowMatingModel.minViableGestationDays || gestationDays > CowMatingModel.maxGestationLimitDays) {
+        CustomSnackbar.showError(
+          title: 'Fixed Gestation Inconsistency ($gestationDays Days)',
+          message: 'New mating date violates the fixed gestation period ($gestationDays days recorded for calving on ${widget.mating.formattedActualCalvingDate}). Bovine gestation is fixed at ~282 days (260–305d viable range).',
         );
         return;
       }
@@ -233,6 +251,8 @@ class _EditMatingDialogState extends State<EditMatingDialog> {
       'matingTime': _matingTime,
       'matingType': _selectedType.code,
       'status': _selectedStatus.code,
+      'expectedPDDate': DateFormat('yyyy-MM-dd').format(_matingDate.add(const Duration(days: CowMatingModel.optimalPDCheckDays))),
+      'expectedCalvingDate': DateFormat('yyyy-MM-dd').format(_matingDate.add(const Duration(days: CowMatingModel.fixedStandardGestationDays))),
       if (_selectedType == MatingType.natural) ...{
         if (_selectedBull != null) 'bullId': _selectedBull!.id,
         if (_bullNameController.text.trim().isNotEmpty)
@@ -271,167 +291,241 @@ class _EditMatingDialogState extends State<EditMatingDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 800),
-        child: _isLoadingDropdowns
+    final headerWidget = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? AppColors.borderDark : AppColors.borderLight,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              PhosphorIconsRegular.pencilSimple,
+              color: AppColors.primary,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Update Mating Record',
+                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Cow Tag: ${widget.mating.cowTagId} • Attempt #${widget.mating.attemptCount}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded),
+            splashRadius: 20,
+          ),
+        ],
+      ),
+    );
+
+    return Form(
+      key: _formKey,
+      child: AdaptiveDialogFrame(
+        title: 'Update Mating Record',
+        header: headerWidget,
+        body: _isLoadingDropdowns
             ? SizedBox(height: 300, child: Center(child: CustomBrandedSpinner(message: 'Loading details...')))
-            : Form(
-                key: _formKey,
-                child: Column(
-                  children: [
-                    // Header
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(
-                              PhosphorIconsRegular.pencilSimple,
-                              color: AppColors.primary,
-                              size: 24,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Update Mating Record',
-                                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Cow Tag: ${widget.mating.cowTagId} • Attempt #${widget.mating.attemptCount}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.close_rounded),
-                            splashRadius: 20,
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Body
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(24),
+            : SingleChildScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.all(isMobile ? 16 : 24),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             // Date & Time
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Mating Date *',
-                                        style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      InkWell(
-                                        onTap: _pickDate,
+                            if (isMobile) ...[
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Mating Date *',
+                                    style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  InkWell(
+                                    onTap: _pickDate,
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(
+                                          color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                        ),
                                         borderRadius: BorderRadius.circular(10),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                          decoration: BoxDecoration(
-                                            border: Border.all(
-                                              color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                                            ),
-                                            borderRadius: BorderRadius.circular(10),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              const Icon(PhosphorIconsRegular.calendar, size: 18, color: AppColors.primary),
-                                              const SizedBox(width: 8),
-                                              Text(DateFormat('dd MMM yyyy').format(_matingDate)),
-                                            ],
-                                          ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(PhosphorIconsRegular.calendar, size: 18, color: AppColors.primary),
+                                          const SizedBox(width: 8),
+                                          Text(DateFormat('dd MMM yyyy').format(_matingDate)),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Shift',
+                                    style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      ChoiceChip(
+                                        label: const Text('Morning'),
+                                        selected: _matingTime == 'morning',
+                                        onSelected: (sel) {
+                                          if (sel) setState(() => _matingTime = 'morning');
+                                        },
+                                        selectedColor: AppColors.primary,
+                                        checkmarkColor: Colors.white,
+                                        labelStyle: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: _matingTime == 'morning' ? FontWeight.w600 : FontWeight.normal,
+                                          color: _matingTime == 'morning' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                        ),
+                                      ),
+                                      ChoiceChip(
+                                        label: const Text('Evening'),
+                                        selected: _matingTime == 'evening',
+                                        onSelected: (sel) {
+                                          if (sel) setState(() => _matingTime = 'evening');
+                                        },
+                                        selectedColor: AppColors.primary,
+                                        checkmarkColor: Colors.white,
+                                        labelStyle: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: _matingTime == 'evening' ? FontWeight.w600 : FontWeight.normal,
+                                          color: _matingTime == 'evening' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
                                         ),
                                       ),
                                     ],
                                   ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Shift',
-                                        style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Row(
-                                        children: [
-                                          ChoiceChip(
-                                            label: const Text('Morning'),
-                                            selected: _matingTime == 'morning',
-                                            onSelected: (sel) {
-                                              if (sel) setState(() => _matingTime = 'morning');
-                                            },
-                                            selectedColor: AppColors.primary,
-                                            checkmarkColor: Colors.white,
-                                            labelStyle: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: _matingTime == 'morning' ? FontWeight.w600 : FontWeight.normal,
-                                              color: _matingTime == 'morning' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                ],
+                              ),
+                            ] else ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Mating Date *',
+                                          style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        InkWell(
+                                          onTap: _pickDate,
+                                          borderRadius: BorderRadius.circular(10),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                            decoration: BoxDecoration(
+                                              border: Border.all(
+                                                color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                                              ),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                const Icon(PhosphorIconsRegular.calendar, size: 18, color: AppColors.primary),
+                                                const SizedBox(width: 8),
+                                                Text(DateFormat('dd MMM yyyy').format(_matingDate)),
+                                              ],
                                             ),
                                           ),
-                                          const SizedBox(width: 8),
-                                          ChoiceChip(
-                                            label: const Text('Evening'),
-                                            selected: _matingTime == 'evening',
-                                            onSelected: (sel) {
-                                              if (sel) setState(() => _matingTime = 'evening');
-                                            },
-                                            selectedColor: AppColors.primary,
-                                            checkmarkColor: Colors.white,
-                                            labelStyle: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: _matingTime == 'evening' ? FontWeight.w600 : FontWeight.normal,
-                                              color: _matingTime == 'evening' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Shift',
+                                          style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          children: [
+                                            ChoiceChip(
+                                              label: const Text('Morning'),
+                                              selected: _matingTime == 'morning',
+                                              onSelected: (sel) {
+                                                if (sel) setState(() => _matingTime = 'morning');
+                                              },
+                                              selectedColor: AppColors.primary,
+                                              checkmarkColor: Colors.white,
+                                              labelStyle: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: _matingTime == 'morning' ? FontWeight.w600 : FontWeight.normal,
+                                                color: _matingTime == 'morning' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            ChoiceChip(
+                                              label: const Text('Evening'),
+                                              selected: _matingTime == 'evening',
+                                              onSelected: (sel) {
+                                                if (sel) setState(() => _matingTime = 'evening');
+                                              },
+                                              selectedColor: AppColors.primary,
+                                              checkmarkColor: Colors.white,
+                                              labelStyle: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: _matingTime == 'evening' ? FontWeight.w600 : FontWeight.normal,
+                                                color: _matingTime == 'evening' ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                             const SizedBox(height: 18),
 
                             // Mating Type
                             Text('Mating Type', style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600)),
                             const SizedBox(height: 6),
-                            Row(
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
                               children: [
                                 ChoiceChip(
                                   avatar: Icon(
@@ -452,7 +546,6 @@ class _EditMatingDialogState extends State<EditMatingDialog> {
                                     color: _selectedType == MatingType.artificial ? Colors.white : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
                                 ChoiceChip(
                                   avatar: Icon(
                                     PhosphorIconsRegular.cow,
@@ -494,28 +587,45 @@ class _EditMatingDialogState extends State<EditMatingDialog> {
                                 label: 'Bull Tag / Name',
                               ),
                             ] else ...[
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: CustomTextField(
-                                      controller: _strawCodeController,
-                                      label: 'Semen Straw Code',
+                              if (isMobile) ...[
+                                CustomTextField(
+                                  controller: _strawCodeController,
+                                  label: 'Semen Straw Code',
+                                ),
+                                const SizedBox(height: 14),
+                                CustomDropdownSearch<BreedModel>(
+                                  label: 'Semen Breed',
+                                  items: _breeds,
+                                  selectedItem: _selectedSemenBreed,
+                                  itemAsString: (b) => b.breedName,
+                                  searchable: true,
+                                  compareFn: (a, b) => a.id == b.id,
+                                  onChanged: (val) => setState(() => _selectedSemenBreed = val),
+                                ),
+                              ] else ...[
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: CustomTextField(
+                                        controller: _strawCodeController,
+                                        label: 'Semen Straw Code',
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: CustomDropdownSearch<BreedModel>(
-                                      label: 'Semen Breed',
-                                      items: _breeds,
-                                      selectedItem: _selectedSemenBreed,
-                                      itemAsString: (b) => b.breedName,
-                                      searchable: true,
-                                      compareFn: (a, b) => a.id == b.id,
-                                      onChanged: (val) => setState(() => _selectedSemenBreed = val),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: CustomDropdownSearch<BreedModel>(
+                                        label: 'Semen Breed',
+                                        items: _breeds,
+                                        selectedItem: _selectedSemenBreed,
+                                        itemAsString: (b) => b.breedName,
+                                        searchable: true,
+                                        compareFn: (a, b) => a.id == b.id,
+                                        onChanged: (val) => setState(() => _selectedSemenBreed = val),
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
+                                  ],
+                                ),
+                              ],
                               const SizedBox(height: 14),
                               CustomTextField(
                                 controller: _semenSourceController,
@@ -551,28 +661,45 @@ class _EditMatingDialogState extends State<EditMatingDialog> {
                             const SizedBox(height: 18),
 
                             // Inseminator
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: CustomTextField(
-                                    controller: _inseminatorController,
-                                    label: 'Inseminator / Vet Name',
+                            if (isMobile) ...[
+                              CustomTextField(
+                                controller: _inseminatorController,
+                                label: 'Inseminator / Vet Name',
+                              ),
+                              const SizedBox(height: 14),
+                              CustomDropdownSearch<WorkerModel>(
+                                label: 'Assigned Worker',
+                                items: _workers,
+                                selectedItem: _selectedInseminatorWorker,
+                                itemAsString: (w) => w.name,
+                                searchable: true,
+                                compareFn: (a, b) => a.id == b.id,
+                                onChanged: (val) => setState(() => _selectedInseminatorWorker = val),
+                              ),
+                            ] else ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: CustomTextField(
+                                      controller: _inseminatorController,
+                                      label: 'Inseminator / Vet Name',
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: CustomDropdownSearch<WorkerModel>(
-                                    label: 'Assigned Worker',
-                                    items: _workers,
-                                    selectedItem: _selectedInseminatorWorker,
-                                    itemAsString: (w) => w.name,
-                                    searchable: true,
-                                    compareFn: (a, b) => a.id == b.id,
-                                    onChanged: (val) => setState(() => _selectedInseminatorWorker = val),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: CustomDropdownSearch<WorkerModel>(
+                                      label: 'Assigned Worker',
+                                      items: _workers,
+                                      selectedItem: _selectedInseminatorWorker,
+                                      itemAsString: (w) => w.name,
+                                      searchable: true,
+                                      compareFn: (a, b) => a.id == b.id,
+                                      onChanged: (val) => setState(() => _selectedInseminatorWorker = val),
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
+                                ],
+                              ),
+                            ],
                             const SizedBox(height: 18),
 
                             // Status Dropdown
@@ -593,37 +720,60 @@ class _EditMatingDialogState extends State<EditMatingDialog> {
                               label: 'Remarks',
                               maxLines: 2,
                             ),
+                            if (isMobile) ...[
+                              const SizedBox(height: 24),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 48),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      child: const Text('Cancel'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: CustomButton(
+                                      text: 'Update Mating',
+                                      icon: PhosphorIconsRegular.check,
+                                      isLoading: _isSubmitting,
+                                      onPressed: _submit,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 24),
+                            ],
                           ],
                         ),
                       ),
+        footer: isMobile
+            ? null
+            : Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: isDark ? AppColors.borderDark : AppColors.borderLight,
                     ),
-
-                    // Actions Footer
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          top: BorderSide(
-                            color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                          ),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          OutlinedButton(
-                            onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-                            child: const Text('Cancel'),
-                          ),
-                          const SizedBox(width: 12),
-                          CustomButton(
-                            text: 'Update Mating',
-                            icon: PhosphorIconsRegular.check,
-                            isLoading: _isSubmitting,
-                            onPressed: _submit,
-                          ),
-                        ],
-                      ),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 12),
+                    CustomButton(
+                      text: 'Update Mating',
+                      icon: PhosphorIconsRegular.check,
+                      isLoading: _isSubmitting,
+                      onPressed: _submit,
                     ),
                   ],
                 ),

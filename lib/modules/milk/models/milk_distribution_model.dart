@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 /// Recipient types for Milk Distribution
 enum RecipientType {
   customer('customer', 'Customer', Color(0xFF384C28), Icons.person_rounded),
   dairyPlant('dairy_plant', 'Dairy Plant', Color(0xFFE98324), Icons.factory_rounded),
-  calfFeeding('calf_feeding', 'Calf Feeding', Color(0xFF5A7542), Icons.pets_rounded),
+  calfFeeding('calf_feeding', 'Calf Feeding', Color(0xFF5A7542), PhosphorIconsRegular.cow),
   staff('staff', 'Staff & Workers', Color(0xFF3B82F6), Icons.badge_rounded),
   other('other', 'Other', Color(0xFF6B7280), Icons.category_rounded);
 

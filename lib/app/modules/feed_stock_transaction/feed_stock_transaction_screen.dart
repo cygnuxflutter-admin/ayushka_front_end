@@ -145,9 +145,19 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
   Widget _buildMobileScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: 'Back',
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Get.offAllNamed(AppRoutes.dashboard);
+            }
+          },
+        ),
         title: const Text('Stock Transactions'),
         actions: [
-          const NotificationBellWidget(),
           Obx(() {
             final isBusy = controller.isRefreshing.value || controller.isLoading.value;
             return IconButton(
@@ -199,7 +209,6 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
           padding: const EdgeInsets.all(16.0),
           child: Column(
             children: [
-              _buildStockAlertBanner(context),
               _buildSearchAndFilters(context, isCompact: true),
               const SizedBox(height: 14),
               _buildTransactionsMobileList(context),
@@ -322,10 +331,11 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
   // BREADCRUMB & ACTION BAR
   // -------------------------------------------------------------
   Widget _buildBreadcrumbAndActionBar(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isStackNeeded = constraints.maxWidth < 1000;
+
+        final titleSection = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -352,10 +362,12 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
             ),
           ],
-        ),
+        );
 
-        // Action Buttons: Inward, Outward & Feed Master link
-        Row(
+        final actionButtons = Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             // Feed Items Master jump button
             CustomButton(
@@ -366,7 +378,6 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
               padding: const EdgeInsets.symmetric(horizontal: 14),
               onPressed: () => Get.toNamed(AppRoutes.feedItems),
             ),
-            const SizedBox(width: 10),
 
             // Export CSV
             CustomButton(
@@ -378,8 +389,6 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
               onPressed: controller.exportToCsv,
             ),
             if (controller.canAddTransaction) ...[
-              const SizedBox(width: 10),
-
               // Record Outward Button
               CustomButton(
                 text: 'Record Outward',
@@ -389,7 +398,6 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 onPressed: () => controller.openOutwardDialog(context),
               ),
-              const SizedBox(width: 10),
 
               // Record Inward Button
               CustomButton(
@@ -401,8 +409,34 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
               ),
             ],
           ],
-        ),
-      ],
+        );
+
+        if (isStackNeeded) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              titleSection,
+              const SizedBox(height: 14),
+              actionButtons,
+            ],
+          );
+        }
+
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(child: titleSection),
+            const SizedBox(width: 16),
+            Flexible(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: actionButtons,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -677,27 +711,30 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
             const SizedBox(height: 10),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
               child: Obx(() {
                 return Row(
                   children: [
-                    FilterChip(
-                      label: const Text('All'),
-                      selected: controller.selectedTypeFilter.value == 'ALL',
-                      onSelected: (_) => controller.setTypeFilter('ALL'),
+                    _buildMobileFilterChip(
+                      value: 'ALL',
+                      label: 'All',
+                      isDark: isDark,
                     ),
                     const SizedBox(width: 8),
-                    FilterChip(
-                      avatar: const Icon(PhosphorIconsRegular.arrowDownLeft, color: Color(0xFF10B981), size: 14),
-                      label: const Text('Inward'),
-                      selected: controller.selectedTypeFilter.value == 'INWARD',
-                      onSelected: (_) => controller.setTypeFilter('INWARD'),
+                    _buildMobileFilterChip(
+                      value: 'INWARD',
+                      label: 'Inward',
+                      icon: PhosphorIconsRegular.arrowDownLeft,
+                      iconColor: const Color(0xFF10B981),
+                      isDark: isDark,
                     ),
                     const SizedBox(width: 8),
-                    FilterChip(
-                      avatar: const Icon(PhosphorIconsRegular.arrowUpRight, color: Color(0xFFF59E0B), size: 14),
-                      label: const Text('Outward'),
-                      selected: controller.selectedTypeFilter.value == 'OUTWARD',
-                      onSelected: (_) => controller.setTypeFilter('OUTWARD'),
+                    _buildMobileFilterChip(
+                      value: 'OUTWARD',
+                      label: 'Outward',
+                      icon: PhosphorIconsRegular.arrowUpRight,
+                      iconColor: const Color(0xFFF59E0B),
+                      isDark: isDark,
                     ),
                   ],
                 );
@@ -766,6 +803,57 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
         // Reset button
         _buildResetFilterButton(context, isDark),
       ],
+    );
+  }
+
+  Widget _buildMobileFilterChip({
+    required String value,
+    required String label,
+    IconData? icon,
+    Color? iconColor,
+    required bool isDark,
+  }) {
+    final isSelected = controller.selectedTypeFilter.value == value;
+    final textColor = isSelected
+        ? Colors.white
+        : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight);
+
+    return FilterChip(
+      selected: isSelected,
+      onSelected: (_) => controller.setTypeFilter(value),
+      showCheckmark: false,
+      avatar: icon != null
+          ? Icon(
+              icon,
+              size: 14,
+              color: isSelected ? Colors.white : iconColor,
+            )
+          : null,
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+          color: textColor,
+        ),
+      ),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+        color: textColor,
+      ),
+      backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+      selectedColor: AppColors.primary,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+      ),
+      side: BorderSide(
+        color: isSelected
+            ? AppColors.primary
+            : (isDark ? AppColors.borderDark : AppColors.borderLight),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 
@@ -1417,8 +1505,12 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
             ),
             if (controller.canAddTransaction) ...[
               const SizedBox(height: 20),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                alignment: WrapAlignment.center,
+                runAlignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
                 children: [
                   CustomButton(
                     text: 'Record Outward',
@@ -1429,12 +1521,11 @@ class FeedStockTransactionScreen extends GetView<FeedStockTransactionController>
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     onPressed: () => controller.openOutwardDialog(context),
                   ),
-                  const SizedBox(width: 12),
                   CustomButton(
-                    text: 'Record Inward Stock',
+                    text: 'Record Inward',
                     icon: PhosphorIconsRegular.arrowDownLeft,
                     height: 42,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
                     onPressed: () => controller.openInwardDialog(context),
                   ),
                 ],

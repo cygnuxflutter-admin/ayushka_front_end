@@ -14,6 +14,8 @@ import '../../data/services/api_service.dart';
 import '../../data/services/gaushala_session_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
+import 'views/add_user_screen.dart';
+import 'views/change_password_screen.dart';
 import 'views/edit_user_screen.dart';
 
 /// Controller managing User Master state, CRUD operations, filters, and dialogs.
@@ -48,7 +50,22 @@ class UserController extends GetxController {
 
   final Rxn<String> selectedGaushalaFilter = Rxn<String>();
   final Rxn<String> selectedRoleFilter = Rxn<String>();
-  final RxString selectedStatusFilter = 'all'.obs; // 'all', 'active', 'inactive'
+  final RxString selectedStatusFilter = 'all'.obs; // 'all', 'active', 'inactive', 'admin'
+
+  int get countAllUsers => users.where((u) => !u.isSuperAdmin).length;
+  int get countActiveUsers => users.where((u) => !u.isSuperAdmin && u.isActive).length;
+  int get countInactiveUsers => users.where((u) => !u.isSuperAdmin && !u.isActive).length;
+  int get countAdminUsers => users.where((u) => !u.isSuperAdmin && u.isAdmin).length;
+
+  void setQuickStatusFilter(String status) {
+    if (selectedStatusFilter.value == status) {
+      selectedStatusFilter.value = 'all';
+    } else {
+      selectedStatusFilter.value = status;
+    }
+    currentPage.value = 1;
+    resetMobileLimit();
+  }
 
   /// Returns true if the logged-in user can change the active gaushala
   bool get canChangeGaushala => _gaushalaService.canChangeGaushala;
@@ -169,6 +186,7 @@ class UserController extends GetxController {
       // 3. Status Filter
       if (status == 'active' && !u.isActive) return false;
       if (status == 'inactive' && u.isActive) return false;
+      if (status == 'admin' && !u.isAdmin) return false;
 
       // 4. Search Query Filter
       if (query.isEmpty) return true;
@@ -535,6 +553,12 @@ class UserController extends GetxController {
 
   /// Opens Dialog to Add New User
   void openAddUserDialog(BuildContext context) {
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AddUserScreen()),
+      );
+      return;
+    }
     final formKey = GlobalKey<FormState>();
     final nameController = TextEditingController();
     final usernameController = TextEditingController();
@@ -769,8 +793,11 @@ class UserController extends GetxController {
                   const SizedBox(height: 24),
 
                   // Dialog Actions
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       TextButton(
                         onPressed: () {
@@ -782,13 +809,64 @@ class UserController extends GetxController {
                         },
                         child: const Text('Cancel'),
                       ),
-                      const SizedBox(width: 12),
+                      Obx(
+                        () => CustomButton(
+                          text: 'Save & Add Another',
+                          icon: PhosphorIconsRegular.plusCircle,
+                          variant: ButtonVariant.outlined,
+                          isLoading: isSubmitting.value,
+                          height: 42,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          onPressed: () async {
+                            if (formKey.currentState?.validate() ?? false) {
+                              if (selectedGaushala.value == null) {
+                                CustomSnackbar.showError(
+                                  title: 'Gaushala Required',
+                                  message: 'Please select a gaushala for this user.',
+                                );
+                                return;
+                              }
+                              if (selectedRole.value == null) {
+                                CustomSnackbar.showError(
+                                  title: 'Role Required',
+                                  message: 'Please assign a role to this user.',
+                                );
+                                return;
+                              }
+
+                              final currentName = nameController.text.trim();
+                              final success = await createUser(
+                                name: currentName,
+                                username: usernameController.text.trim(),
+                                emailId: emailController.text.trim(),
+                                password: passwordController.text,
+                                roleId: selectedRole.value!.id,
+                                gaushalaId: selectedGaushala.value!.id,
+                                isActive: isActive.value,
+                              );
+
+                              if (success) {
+                                CustomSnackbar.showSuccess(
+                                  title: 'User Registered',
+                                  message: 'Account for "$currentName" created! Ready for next user.',
+                                );
+                                // Clear credentials for next entry while preserving station & role
+                                nameController.clear();
+                                usernameController.clear();
+                                emailController.clear();
+                                passwordController.clear();
+                                formKey.currentState?.reset();
+                              }
+                            }
+                          },
+                        ),
+                      ),
                       Obx(
                         () => CustomButton(
                           text: 'Create User',
                           icon: Icons.add_rounded,
                           isLoading: isSubmitting.value,
-                          width: 145,
+                          width: 140,
                           height: 42,
                           onPressed: () async {
                             if (formKey.currentState?.validate() ?? false) {
@@ -1196,6 +1274,12 @@ class UserController extends GetxController {
 
   /// Opens Change / Reset Password dialog for a specific user.
   void openChangePasswordDialog(BuildContext context, UserModel user) {
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => ChangePasswordScreen(user: user)),
+      );
+      return;
+    }
     final formKey = GlobalKey<FormState>();
     final newPasswordController = TextEditingController();
 

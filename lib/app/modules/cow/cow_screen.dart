@@ -19,6 +19,7 @@ import '../dashboard/widgets/mobile_drawer.dart';
 import '../dashboard/widgets/web_sidebar.dart';
 import '../notification/widgets/notification_bell_widget.dart';
 import 'cow_controller.dart';
+import 'models/cow_table_column.dart';
 import 'widgets/download_progress_banner.dart';
 
 /// Screen for managing cattle records (Herd & Cattle list).
@@ -57,7 +58,7 @@ class CowScreen extends GetView<CowController> {
                   child: Stack(
                     children: [
                       SingleChildScrollView(
-                        padding: const EdgeInsets.all(28.0),
+                        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 20.0),
                         child: Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
@@ -440,7 +441,7 @@ class CowScreen extends GetView<CowController> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isStackNeeded = constraints.maxWidth < 990;
+        final isStackNeeded = constraints.maxWidth < 1180;
 
         final titleSection = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -511,6 +512,14 @@ class CowScreen extends GetView<CowController> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               onPressed: () => controller.pickAndUploadExcel(context),
             ),
+            CustomButton(
+              text: 'Export Excel',
+              icon: PhosphorIconsRegular.fileArrowDown,
+              variant: ButtonVariant.outlined,
+              height: 42,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              onPressed: () => controller.openExcelExportDialog(context),
+            ),
             _HeaderMoreMenu(
               controller: controller,
               isDark: isDark,
@@ -543,7 +552,7 @@ class CowScreen extends GetView<CowController> {
           children: [
             Expanded(child: titleSection),
             const SizedBox(width: 16),
-            actionButtons,
+            Flexible(child: actionButtons),
           ],
         );
       },
@@ -817,7 +826,7 @@ class CowScreen extends GetView<CowController> {
   }
 
   // ---------------------------------------------------------------------------
-  // DESKTOP COWS TABLE CARD
+  // DESKTOP COWS TABLE CARD (24 Columns Cattle Registry + Pagination [5..500])
   // ---------------------------------------------------------------------------
   Widget _buildCowsTableCard(BuildContext context) {
     final theme = Theme.of(context);
@@ -842,274 +851,791 @@ class CowScreen extends GetView<CowController> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Filter & Search bar header
+          // 1. Search Bar, Cow Count, and Download Button Header
           Padding(
-            padding: const EdgeInsets.all(20.0),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    const Icon(PhosphorIconsRegular.cow, color: AppColors.primary, size: 20),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'Cattle Records',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(width: 10),
-                    Obx(
-                      () => Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
+                Expanded(
+                  child: SizedBox(
+                    height: 42,
+                    child: TextField(
+                      controller: controller.searchController,
+                      onChanged: (val) => controller.searchQuery.value = val,
+                      decoration: InputDecoration(
+                        hintText: 'Search cows by name, tag, or RFID...',
+                        hintStyle: TextStyle(
+                          fontSize: 13,
+                          color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
                         ),
-                        child: Text(
-                          '${controller.filteredCows.length} Listed',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
+                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                        suffixIcon: Obx(
+                          () => controller.searchQuery.value.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear_rounded, size: 16),
+                                  onPressed: controller.clearSearch,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(
+                            color: isDark ? AppColors.borderDark : AppColors.borderLight,
                           ),
                         ),
                       ),
                     ),
-                    Obx(() {
-                      if (controller.isLoading.value && controller.cows.isNotEmpty) {
-                        return const Padding(
-                          padding: EdgeInsets.only(left: 8.0),
-                          child: CustomInlineLoader(size: 14, strokeWidth: 1.8),
-                        );
-                      }
-                      return const SizedBox.shrink();
-                    }),
-                  ],
+                  ),
                 ),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    // Gaushala Filter Dropdown
-                    if (controller.canChangeGaushala) ...[
-                      _buildGaushalaFilterDropdown(context, isDark),
-                      const SizedBox(width: 12),
-                    ],
-                    // Gender Filter Tabs
-                    _buildGenderFilterTabs(context, isDark),
-                    const SizedBox(width: 12),
-                    // Search box
-                    SizedBox(
-                      width: 240,
-                      child: TextField(
-                        controller: controller.searchController,
-                        onChanged: (val) => controller.searchQuery.value = val,
-                        decoration: InputDecoration(
-                          hintText: 'Search Tag ID, breed, shed...',
-                          prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                          suffixIcon: Obx(
-                            () => controller.searchQuery.value.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear_rounded, size: 16),
-                                    onPressed: controller.clearSearch,
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide(
-                              color: isDark ? AppColors.borderDark : AppColors.borderLight,
-                            ),
-                          ),
-                        ),
+                const SizedBox(width: 14),
+                // Cattle Count Badge
+                Obx(
+                  () => Container(
+                    height: 42,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.surfaceDark : const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
                       ),
                     ),
-                  ],
+                    child: Text(
+                      '${controller.filteredCows.length} cows',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                // Download Excel Preview Button
+                CustomButton(
+                  text: 'Download',
+                  icon: Icons.download_rounded,
+                  variant: ButtonVariant.outlined,
+                  height: 42,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  onPressed: () => controller.openExcelExportDialog(context),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1),
 
-          // Content: Table or Loading or Empty
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const double minTableWidth = 1100.0;
-              final double tableWidth = constraints.maxWidth < minTableWidth
-                  ? minTableWidth
-                  : constraints.maxWidth;
+          // 2. Filter Pills Bar & Columns Button
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Obx(() {
+              final activeStatus = controller.selectedStatusFilter.value;
+              final activeType = controller.selectedTypeFilter.value;
+              final activeBreed = controller.selectedBreedFilter.value;
+              final activeShed = controller.selectedShedFilter.value;
+              final activeMilking = controller.selectedMilkingFilter.value;
+              final activePregnancy = controller.selectedPregnancyFilter.value;
+              final isSortActive = controller.activeTableSortColumn.value != null;
 
-              return Obx(() {
-                if (controller.isLoading.value) {
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SizedBox(
-                      width: tableWidth,
-                      child: const CustomTableShimmer(
-                        rowCount: 6,
-                        columnFlexes: [4, 3, 3, 4, 3, 4, 3, 3, 2],
-                        headers: ['#', 'TAG ID', 'ALIAS', 'GENDER', 'BREED', 'TYPE', 'GAUSHALA', 'SHED & NO.', 'STATUS', 'ACTIONS'],
+              final hasFilters = activeStatus != 'all' ||
+                  activeType != 'all' ||
+                  activeBreed != 'all' ||
+                  activeShed != 'all' ||
+                  activeMilking != 'all' ||
+                  activePregnancy != 'all';
+
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                PhosphorIconsRegular.funnel,
+                                size: 16,
+                                color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Filters',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(width: 12),
+
+                          // Status Filter
+                          _buildFilterPill(
+                            label: 'Status',
+                            currentValue: activeStatus,
+                            items: const [
+                              PopupMenuItem(value: 'all', child: Text('All Statuses')),
+                              PopupMenuItem(value: 'active', child: Text('Active')),
+                              PopupMenuItem(value: 'inactive', child: Text('Inactive')),
+                              PopupMenuItem(value: 'died', child: Text('Died')),
+                              PopupMenuItem(value: 'deleted', child: Text('Deleted')),
+                            ],
+                            onSelected: (val) => controller.selectedStatusFilter.value = val,
+                            isDark: isDark,
+                          ),
+                          const SizedBox(width: 8),
+
+                          // Type Filter
+                          _buildFilterPill(
+                            label: 'Type',
+                            currentValue: activeType,
+                            items: [
+                              const PopupMenuItem(value: 'all', child: Text('All Types')),
+                              ...controller.availableTypes.map(
+                                (t) => PopupMenuItem(value: t, child: Text(t)),
+                              ),
+                            ],
+                            onSelected: (val) => controller.selectedTypeFilter.value = val,
+                            isDark: isDark,
+                          ),
+                          const SizedBox(width: 8),
+
+                          // Gaushala Filter (if allowed)
+                          if (controller.canChangeGaushala) ...[
+                            _buildFilterPill(
+                              label: 'Gaushala',
+                              currentValue: controller.selectedGaushalaName,
+                              items: [
+                                ...controller.gaushalas.map(
+                                  (g) => PopupMenuItem(value: g.id, child: Text(g.gaushalaName)),
+                                ),
+                              ],
+                              onSelected: (val) => controller.setGaushala(val),
+                              isDark: isDark,
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+
+                          // Breed Filter
+                          _buildFilterPill(
+                            label: 'Breed',
+                            currentValue: activeBreed,
+                            items: [
+                              const PopupMenuItem(value: 'all', child: Text('All Breeds')),
+                              ...controller.availableBreeds.map(
+                                (b) => PopupMenuItem(value: b, child: Text(b)),
+                              ),
+                            ],
+                            onSelected: (val) => controller.selectedBreedFilter.value = val,
+                            isDark: isDark,
+                          ),
+                          const SizedBox(width: 8),
+
+                          // Shed Filter
+                          _buildFilterPill(
+                            label: 'Shed',
+                            currentValue: activeShed,
+                            items: [
+                              const PopupMenuItem(value: 'all', child: Text('All Sheds')),
+                              ...controller.availableSheds.map(
+                                (s) => PopupMenuItem(value: s, child: Text(s)),
+                              ),
+                            ],
+                            onSelected: (val) => controller.selectedShedFilter.value = val,
+                            isDark: isDark,
+                          ),
+                          const SizedBox(width: 8),
+
+                          // Milking Filter
+                          _buildFilterPill(
+                            label: 'Milking',
+                            currentValue: activeMilking,
+                            items: const [
+                              PopupMenuItem(value: 'all', child: Text('All Milking')),
+                              PopupMenuItem(value: 'milking', child: Text('Milking')),
+                              PopupMenuItem(value: 'dry', child: Text('Dry')),
+                            ],
+                            onSelected: (val) => controller.selectedMilkingFilter.value = val,
+                            isDark: isDark,
+                          ),
+                          const SizedBox(width: 8),
+
+                          // Pregnancy Filter
+                          _buildFilterPill(
+                            label: 'Pregnancy',
+                            currentValue: activePregnancy,
+                            items: const [
+                              PopupMenuItem(value: 'all', child: Text('All Pregnancy')),
+                              PopupMenuItem(value: 'pregnant', child: Text('Pregnant')),
+                              PopupMenuItem(value: 'open', child: Text('Open')),
+                            ],
+                            onSelected: (val) => controller.selectedPregnancyFilter.value = val,
+                            isDark: isDark,
+                          ),
+
+                          // Clear Filter Button
+                          if (hasFilters) ...[
+                            const SizedBox(width: 10),
+                            InkWell(
+                              onTap: () {
+                                controller.selectedStatusFilter.value = 'all';
+                                controller.selectedTypeFilter.value = 'all';
+                                controller.selectedBreedFilter.value = 'all';
+                                controller.selectedShedFilter.value = 'all';
+                                controller.selectedMilkingFilter.value = 'all';
+                                controller.selectedPregnancyFilter.value = 'all';
+                                controller.searchQuery.value = '';
+                                controller.searchController.clear();
+                              },
+                              borderRadius: BorderRadius.circular(6),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.close_rounded, size: 14, color: Colors.redAccent),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Clear',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.redAccent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+
+                          // Reset Sort Chip
+                          if (isSortActive) ...[
+                            const SizedBox(width: 8),
+                            InkWell(
+                              onTap: () {
+                                controller.activeTableSortColumn.value = null;
+                              },
+                              borderRadius: BorderRadius.circular(6),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.sort_rounded,
+                                      size: 13,
+                                      color: isDark ? AppColors.primaryLight : AppColors.primary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Reset Sort',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark ? AppColors.primaryLight : AppColors.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                  );
-                }
+                  ),
+                  const SizedBox(width: 12),
 
-                final list = controller.filteredCows;
-                if (list.isEmpty) {
-                  final isSearching = controller.searchQuery.value.isNotEmpty;
-                  final isGenderFiltered = controller.selectedGenderFilter.value != 'all';
-                  final isGaushalaFiltered = controller.selectedGaushalaId.value != null &&
-                      controller.selectedGaushalaId.value != controller.globalGaushalaId;
-                  final hasActiveFilter = isSearching || isGenderFiltered || isGaushalaFiltered;
-
-                  return Padding(
-                    padding: const EdgeInsets.all(60.0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.1),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(PhosphorIconsRegular.cow, size: 36, color: AppColors.primary),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          isSearching
-                              ? 'No cattle match "${controller.searchQuery.value}"'
-                              : (isGenderFiltered
-                                  ? 'No cattle found for ${controller.selectedGenderFilter.value} filter'
-                                  : 'No cattle registered in this gaushala'),
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          hasActiveFilter
-                              ? 'Try clearing the filters or modifying your search keyword.'
-                              : 'Click below to register the first cow into the system.',
-                          style: const TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
-                        ),
-                        const SizedBox(height: 18),
-                        if (hasActiveFilter)
-                          CustomButton(
-                            text: 'Clear Filters',
-                            icon: Icons.filter_alt_off_rounded,
-                            variant: ButtonVariant.outlined,
-                            width: 160,
-                            height: 40,
-                            onPressed: controller.clearFilters,
-                          )
-                        else if (controller.canAddCow)
-                          CustomButton(
-                            text: 'Register First Cow',
-                            icon: Icons.add_rounded,
-                            width: 200,
-                            height: 40,
-                            onPressed: controller.goToAddCow,
-                          ),
-                      ],
+                  // Columns (24/24) Picker Button
+                  OutlinedButton.icon(
+                    icon: const Icon(PhosphorIconsRegular.columns, size: 15),
+                    label: Text(
+                      'Columns (${controller.visibleTableColumns.length}/${CowTableColumn.values.length})',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                     ),
-                  );
-                }
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      side: BorderSide(
+                        color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    onPressed: () => _openColumnsDialog(context, isDark),
+                  ),
+                ],
+              );
+            }),
+          ),
 
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+          const Divider(height: 1),
+
+          // 3. Table Content or Empty or Loading
+          Obx(() {
+            if (controller.isLoading.value) {
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 40.0),
+                child: Center(
+                  child: CustomBrandedSpinner(message: 'Loading cattle registry records...'),
+                ),
+              );
+            }
+
+            final fullList = controller.sortedFilteredCows;
+            if (fullList.isEmpty) {
+              return _buildEmptyState(context, isDark);
+            }
+
+            if (controller.isChangingPageSize.value) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(
+                    height: 320,
+                    child: Center(
+                      child: CustomBrandedSpinner(message: 'Loading cattle registry records...'),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  CustomPagination(
+                    totalItems: fullList.length,
+                    currentPage: controller.currentPage.value,
+                    rowsPerPage: controller.rowsPerPage.value,
+                    rowsPerPageOptions: const [5, 10, 20, 50, 100, 200, 500],
+                    onPageChanged: controller.setPage,
+                    onRowsPerPageChanged: controller.setRowsPerPage,
+                  ),
+                ],
+              );
+            }
+
+            final visibleCols = CowTableColumn.values
+                .where((c) => controller.visibleTableColumns.contains(c))
+                .toList();
+            final double scrollableTableWidth =
+                50.0 + visibleCols.fold<double>(0.0, (sum, col) => sum + col.defaultWidth);
+
+            final paginatedList = controller.paginatedCows;
+            final pageStartIndex =
+                (controller.currentPage.value - 1) * controller.rowsPerPage.value;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SizedBox(
-                        width: tableWidth,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Table Header
-                            Container(
-                              decoration: BoxDecoration(
+                    // 1. Horizontally Scrollable Columns with Leading '#' Index
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: SizedBox(
+                          width: scrollableTableWidth,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Table Header Row for '#' and 24 columns
+                              Container(
+                                height: 48,
                                 color: isDark
                                     ? AppColors.surfaceDark.withValues(alpha: 0.6)
                                     : const Color(0xFFF9FAFB),
-                                border: const Border(
-                                  left: BorderSide(color: Colors.transparent, width: 3.5),
+                                child: Row(
+                                  children: [
+                                    // 0. '#' Serial Number column (standard across all modules)
+                                    SizedBox(
+                                      width: 50,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                                        child: Text(
+                                          '#',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            letterSpacing: 0.8,
+                                            color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    ...visibleCols.map((col) => _buildTableHeaderColCell(col, isDark)),
+                                  ],
                                 ),
                               ),
-                              child: Row(
-                                children: [
-                                  SizedBox(width: 50, child: _buildTableHeaderCell('#')),
-                                  Expanded(flex: 4, child: _buildTableHeaderCell('TAG ID')),
-                                  Expanded(flex: 3, child: _buildTableHeaderCell('ALIAS')),
-                                  Expanded(flex: 3, child: _buildTableHeaderCell('GENDER')),
-                                  Expanded(flex: 4, child: _buildTableHeaderCell('BREED')),
-                                  Expanded(flex: 3, child: _buildTableHeaderCell('TYPE')),
-                                  Expanded(flex: 4, child: _buildTableHeaderCell('GAUSHALA')),
-                                  Expanded(flex: 3, child: _buildTableHeaderCell('SHED & NO.')),
-                                  Expanded(flex: 3, child: _buildTableHeaderCell('STATUS')),
-                                  SizedBox(width: 125, child: _buildTableHeaderCell('ACTIONS', alignRight: true)),
-                                ],
+                              // Table Data Rows
+                              ...paginatedList.asMap().entries.map((entry) {
+                                final index = pageStartIndex + entry.key;
+                                final cow = entry.value;
+                                return _HoverableCowTableRow(
+                                  key: ValueKey(
+                                      '${cow.id}_${cow.isActive}_${cow.sendDiedDate}_${cow.isDeleted}_${cow.isDied}'),
+                                  index: index,
+                                  cow: cow,
+                                  isDark: isDark,
+                                  visibleColumns: controller.visibleTableColumns.toSet(),
+                                  controller: controller,
+                                  onView: () => controller.openCowDetailsDialog(context, cow),
+                                );
+                              }),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // 2. STATIC PINNED ACTIONS COLUMN (Always visible without scrolling!)
+                    Container(
+                      width: 115,
+                      decoration: BoxDecoration(
+                        color: isDark ? AppColors.cardDark : AppColors.cardLight,
+                        border: Border(
+                          left: BorderSide(
+                            color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                            width: 1.0,
+                          ),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
+                            offset: const Offset(-3, 0),
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Header: "ACTIONS"
+                          Container(
+                            height: 48,
+                            color: isDark
+                                ? AppColors.surfaceDark.withValues(alpha: 0.6)
+                                : const Color(0xFFF9FAFB),
+                            alignment: Alignment.center,
+                            child: Text(
+                              'ACTIONS',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.6,
+                                color: isDark
+                                    ? AppColors.textMutedDark
+                                    : AppColors.textMutedLight,
                               ),
                             ),
-                            // Table Data Rows
-                            ...controller.paginatedCows.asMap().entries.map((entry) {
-                              final pageStartIndex = (controller.currentPage.value - 1) * controller.rowsPerPage.value;
-                              final index = pageStartIndex + entry.key;
-                              final cow = entry.value;
-                              return _HoverableCowTableRow(
-                                key: ValueKey('${cow.id}_${cow.isActive}_${cow.sendDiedDate}_${cow.isDeleted}_${cow.isDied}'),
-                                index: index,
-                                cow: cow,
-                                isDark: isDark,
+                          ),
+                          // Pinned action buttons per row (View, Edit, More)
+                          ...paginatedList.asMap().entries.map((entry) {
+                            final index = pageStartIndex + entry.key;
+                            final cow = entry.value;
+                            return _PinnedActionCell(
+                              key: ValueKey('action_${cow.id}'),
+                              index: index,
+                              cow: cow,
+                              isDark: isDark,
+                                controller: controller,
                                 canEdit: controller.canEditCow,
                                 canDelete: controller.canDeleteCow,
                                 canTransferShed: controller.canTransferShed,
                                 canViewShedTransferHistory: controller.canViewShedTransferHistory,
-                                isUpdatingStatus: controller.updatingStatusCowIds.contains(cow.id),
-                                isUpdatingDied: controller.updatingDiedCowIds.contains(cow.id),
                                 onView: () => controller.openCowDetailsDialog(context, cow),
                                 onEdit: () => controller.goToEditCow(cow),
-                                onTransferShed: () => controller.openShedTransferDialog(context, cow: cow),
-                                onViewHistory: () => controller.openShedTransferHistoryDialog(context, cow: cow),
+                                onTransferShed: () =>
+                                    controller.openShedTransferDialog(context, cow: cow),
+                                onViewHistory: () =>
+                                    controller.openShedTransferHistoryDialog(context, cow: cow),
                                 onToggleStatus: () => controller.confirmToggleCowStatus(context, cow),
                                 onMarkDied: () => controller.showMarkDiedDialog(context, cow),
                                 onDelete: () => controller.confirmDeleteCow(context, cow),
                               );
                             }),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
-                    const Divider(height: 1),
-                    CustomPagination(
-                      totalItems: list.length,
-                      currentPage: controller.currentPage.value,
-                      rowsPerPage: controller.rowsPerPage.value,
-                      onPageChanged: controller.setPage,
-                      onRowsPerPageChanged: controller.setRowsPerPage,
-                    ),
                   ],
-                );
-              });
-            },
-          ),
+                ),
+                const Divider(height: 1),
+                // Bottom Pagination Bar ([5, 10, 20, 50, 100, 200, 500])
+                CustomPagination(
+                  totalItems: fullList.length,
+                  currentPage: controller.currentPage.value,
+                  rowsPerPage: controller.rowsPerPage.value,
+                  rowsPerPageOptions: const [5, 10, 20, 50, 100, 200, 500],
+                  onPageChanged: controller.setPage,
+                  onRowsPerPageChanged: controller.setRowsPerPage,
+                ),
+              ],
+            );
+          }),
         ],
       ),
     );
   }
 
-  Widget _buildTableHeaderCell(String title, {bool alignRight = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-      child: Text(
-        title,
-        textAlign: alignRight ? TextAlign.right : TextAlign.left,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.6,
-          color: AppColors.textSecondaryLight,
+  /// Columns customize dialog
+  void _openColumnsDialog(BuildContext context, bool isDark) {
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: isDark ? AppColors.cardDark : AppColors.cardLight,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+          actionsPadding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          title: Row(
+            children: [
+              const Icon(PhosphorIconsRegular.columns, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Obx(
+                  () => Text(
+                    'Customize Columns (${controller.visibleTableColumns.length}/${CowTableColumn.values.length})',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 440,
+            height: 400,
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton.icon(
+                      icon: const Icon(Icons.select_all_rounded, size: 16),
+                      label: const Text('Show All', style: TextStyle(fontSize: 12)),
+                      onPressed: () => controller.resetTableColumns(),
+                    ),
+                    Flexible(
+                      child: Text(
+                        'At least 1 column must stay visible',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 12),
+                Expanded(
+                  child: Obx(() {
+                    final visibleSet = controller.visibleTableColumns.toSet();
+                    return ListView(
+                      children: CowTableColumn.values.map((col) {
+                        final isSelected = visibleSet.contains(col);
+                        return CheckboxListTile(
+                          value: isSelected,
+                          dense: true,
+                          activeColor: AppColors.primary,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            col.label,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                            ),
+                          ),
+                          subtitle: Text(
+                            col.exportLabel,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+                            ),
+                          ),
+                          onChanged: (val) => controller.toggleTableColumn(col),
+                        );
+                      }).toList(),
+                    );
+                  }),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            CustomButton(
+              text: 'Done',
+              height: 38,
+              width: 100,
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Clickable table header cell with sort indicator
+  Widget _buildTableHeaderColCell(CowTableColumn col, bool isDark) {
+    return Obx(() {
+      final isSorted = controller.activeTableSortColumn.value == col;
+      final isAsc = controller.isTableSortAscending.value;
+
+      return InkWell(
+        onTap: () => controller.sortTableBy(col),
+        hoverColor: AppColors.primary.withValues(alpha: 0.1),
+        child: Container(
+          width: col.defaultWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  col.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.6,
+                    color: isSorted
+                        ? (isDark ? AppColors.primaryLight : AppColors.primary)
+                        : (isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                isSorted
+                    ? (isAsc ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded)
+                    : Icons.unfold_more_rounded,
+                size: 13,
+                color: isSorted
+                    ? (isDark ? AppColors.primaryLight : AppColors.primary)
+                    : (isDark ? Colors.white24 : Colors.black26),
+              ),
+            ],
+          ),
         ),
+      );
+    });
+  }
+
+  /// Filter pill dropdown button
+  Widget _buildFilterPill({
+    required String label,
+    required String currentValue,
+    required List<PopupMenuEntry<String>> items,
+    required ValueChanged<String> onSelected,
+    required bool isDark,
+  }) {
+    final isFiltered = currentValue != 'all';
+    return PopupMenuButton<String>(
+      tooltip: label,
+      onSelected: onSelected,
+      itemBuilder: (ctx) => items,
+      offset: const Offset(0, 36),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      color: isDark ? AppColors.cardDark : AppColors.cardLight,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: isFiltered
+              ? AppColors.primary.withValues(alpha: 0.1)
+              : (isDark ? AppColors.surfaceDark : const Color(0xFFF3F4F6)),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isFiltered
+                ? AppColors.primary.withValues(alpha: 0.1)
+                : (isDark ? AppColors.borderDark : AppColors.borderLight),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              isFiltered ? '$label: $currentValue' : label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isFiltered ? FontWeight.bold : FontWeight.w500,
+                color: isFiltered
+                    ? AppColors.primary
+                    : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 16,
+              color: isFiltered
+                  ? AppColors.primary
+                  : (isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Empty cattle state
+  Widget _buildEmptyState(BuildContext context, bool isDark) {
+    final isSearching = controller.searchQuery.value.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.all(60.0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(PhosphorIconsRegular.cow, size: 36, color: AppColors.primary),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            isSearching
+                ? 'No cattle match "${controller.searchQuery.value}"'
+                : 'No cattle records match current filters',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Try clearing filters or modifying your search query.',
+            style: TextStyle(
+              fontSize: 13,
+              color: isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight,
+            ),
+          ),
+          const SizedBox(height: 18),
+          CustomButton(
+            text: 'Clear Filters',
+            icon: Icons.filter_alt_off_rounded,
+            variant: ButtonVariant.outlined,
+            width: 160,
+            height: 40,
+            onPressed: () {
+              controller.selectedStatusFilter.value = 'all';
+              controller.selectedTypeFilter.value = 'all';
+              controller.selectedBreedFilter.value = 'all';
+              controller.selectedShedFilter.value = 'all';
+              controller.selectedMilkingFilter.value = 'all';
+              controller.selectedPregnancyFilter.value = 'all';
+              controller.searchQuery.value = '';
+              controller.searchController.clear();
+              controller.activeTableSortColumn.value = null;
+            },
+          ),
+        ],
       ),
     );
   }
@@ -1569,7 +2095,7 @@ class CowScreen extends GetView<CowController> {
                         children: [
                           const Text('Shed', style: TextStyle(fontSize: 11, color: AppColors.textSecondaryLight)),
                           Text(
-                            cow.shed != null ? '${cow.shed!.shedName} (${cow.shed!.shedNumber})' : 'Unassigned',
+                            cow.columnShed != '—' ? cow.columnShed : 'Unassigned',
                             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                           ),
                         ],
@@ -1820,12 +2346,317 @@ Widget _buildCowStatusBadge({
 }
 
 // ---------------------------------------------------------------------------
-// HOVERABLE TABLE ROW (DESKTOP)
+// HOVERABLE TABLE ROW (DESKTOP - 24 Columns Cattle Registry Data Cells)
 // ---------------------------------------------------------------------------
-class _HoverableCowTableRow extends StatefulWidget {
+class _HoverableCowTableRow extends StatelessWidget {
   final int index;
   final CowModel cow;
   final bool isDark;
+  final Set<CowTableColumn> visibleColumns;
+  final CowController controller;
+  final VoidCallback onView;
+
+  const _HoverableCowTableRow({
+    super.key,
+    required this.index,
+    required this.cow,
+    required this.isDark,
+    required this.visibleColumns,
+    required this.controller,
+    required this.onView,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleCols = CowTableColumn.values
+        .where(visibleColumns.contains)
+        .toList();
+    final double rowWidth =
+        50.0 + visibleCols.fold<double>(0.0, (sum, col) => sum + col.defaultWidth);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => controller.hoverManager.onRowHover(index),
+      onExit: (_) => controller.hoverManager.onRowExit(index),
+      child: GestureDetector(
+        onTap: onView,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: controller.hoverManager.notifierFor(index),
+          builder: (context, isHovered, _) {
+            return Container(
+              height: 52,
+              width: rowWidth,
+              decoration: BoxDecoration(
+                color: isHovered
+                    ? (isDark
+                        ? AppColors.surfaceDark.withValues(alpha: 0.85)
+                        : AppColors.primary.withValues(alpha: 0.045))
+                    : Colors.transparent,
+                border: Border(
+                  top: BorderSide(
+                    color: isDark
+                        ? AppColors.borderDark.withValues(alpha: 0.5)
+                        : AppColors.borderLight,
+                    width: 0.6,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  // 0. '#' Serial Number cell (standard across all modules)
+                  SizedBox(
+                    width: 50,
+                    height: 52,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: isHovered
+                                ? (isDark ? AppColors.primaryLight : AppColors.primary)
+                                : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  ...visibleCols.map((col) => SizedBox(
+                        width: col.defaultWidth,
+                        height: 52,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: _buildCellContent(col, context),
+                          ),
+                        ),
+                      )),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCellContent(CowTableColumn col, BuildContext context) {
+    switch (col) {
+      case CowTableColumn.name:
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                cow.columnName,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.open_in_new_rounded,
+              size: 13,
+              color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+            ),
+          ],
+        );
+      case CowTableColumn.tag:
+        return Text(
+          cow.columnTag,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+          ),
+        );
+      case CowTableColumn.type:
+        return _buildTypeBadge(cow.columnType);
+      case CowTableColumn.pregnant:
+        return _buildPregnantBadge(cow.columnPregnant);
+      case CowTableColumn.milking:
+        return _buildMilkingBadge(cow.columnMilking);
+      case CowTableColumn.status:
+        return _buildStatusBadge();
+      default:
+        final val = col.getValue(cow);
+        return Text(
+          val,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12.5,
+            color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
+          ),
+        );
+    }
+  }
+
+  Widget _buildTypeBadge(String typeText) {
+    Color bg;
+    Color fg;
+    final lower = typeText.toLowerCase();
+    if (lower.contains('milk') && lower.contains('preg')) {
+      bg = isDark ? const Color(0xFF3B1E3B) : const Color(0xFFFCE7F3);
+      fg = isDark ? const Color(0xFFF472B6) : const Color(0xFFBE185D);
+    } else if (lower.contains('milk')) {
+      bg = isDark ? const Color(0xFF0F3E2E) : const Color(0xFFDCFCE7);
+      fg = isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+    } else if (lower.contains('dry')) {
+      bg = isDark ? const Color(0xFF3E2C0F) : const Color(0xFFFEF3C7);
+      fg = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+    } else if (lower.contains('preg')) {
+      bg = isDark ? const Color(0xFF381B2B) : const Color(0xFFFFE4E6);
+      fg = isDark ? const Color(0xFFFB7185) : const Color(0xFFBE123C);
+    } else if (lower.contains('calf') || lower.contains('heifer')) {
+      bg = isDark ? const Color(0xFF16324A) : const Color(0xFFE0F2FE);
+      fg = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+    } else {
+      bg = isDark ? AppColors.surfaceDark : const Color(0xFFF3F4F6);
+      fg = isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+      child: Text(
+        typeText.isEmpty ? '—' : typeText,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
+      ),
+    );
+  }
+
+  Widget _buildPregnantBadge(String text) {
+    final isPreg = text.toLowerCase().contains('preg');
+    if (isPreg) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF381B2B) : const Color(0xFFFFE4E6),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          'Pregnant',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: isDark ? const Color(0xFFFB7185) : const Color(0xFFBE123C),
+          ),
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.surfaceDark : const Color(0xFFF3F4F6),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        text.isEmpty ? '—' : text,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMilkingBadge(String text) {
+    final lower = text.toLowerCase();
+    if (lower.contains('milk')) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0F3E2E) : const Color(0xFFDCFCE7),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          'Milking',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D),
+          ),
+        ),
+      );
+    } else if (lower.contains('dry')) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF3E2C0F) : const Color(0xFFFEF3C7),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          'Dry',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+          ),
+        ),
+      );
+    }
+    return Text(
+      text.isEmpty ? '—' : text,
+      style: TextStyle(
+        fontSize: 12,
+        color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight,
+      ),
+    );
+  }
+
+  Widget _buildStatusBadge() {
+    Color bg;
+    Color fg;
+    String label;
+    if (cow.isDeleted || cow.isDelete) {
+      label = 'deleted';
+      bg = isDark ? const Color(0xFF3E1A1A) : const Color(0xFFFEE2E2);
+      fg = isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
+    } else if (cow.isDied || cow.isDead) {
+      label = 'died';
+      bg = isDark ? const Color(0xFF262626) : const Color(0xFFE5E7EB);
+      fg = isDark ? const Color(0xFFA3A3A3) : const Color(0xFF4B5563);
+    } else if (!cow.isActive) {
+      label = 'inactive';
+      bg = isDark ? const Color(0xFF3E2C0F) : const Color(0xFFFEF3C7);
+      fg = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+    } else {
+      label = 'active';
+      bg = isDark ? const Color(0xFF0F3E2E) : const Color(0xFFDCFCE7);
+      fg = isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: fg),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// STATIC PINNED ACTIONS CELL (Always visible on right edge without scrolling)
+// ---------------------------------------------------------------------------
+class _PinnedActionCell extends StatelessWidget {
+  final int index;
+  final CowModel cow;
+  final bool isDark;
+  final CowController controller;
+  final bool canEdit;
+  final bool canDelete;
+  final bool canTransferShed;
+  final bool canViewShedTransferHistory;
   final VoidCallback onView;
   final VoidCallback onEdit;
   final VoidCallback onTransferShed;
@@ -1833,18 +2664,17 @@ class _HoverableCowTableRow extends StatefulWidget {
   final VoidCallback onToggleStatus;
   final VoidCallback onMarkDied;
   final VoidCallback onDelete;
-  final bool isUpdatingStatus;
-  final bool isUpdatingDied;
-  final bool canEdit;
-  final bool canDelete;
-  final bool canTransferShed;
-  final bool canViewShedTransferHistory;
 
-  const _HoverableCowTableRow({
+  const _PinnedActionCell({
     super.key,
     required this.index,
     required this.cow,
     required this.isDark,
+    required this.controller,
+    required this.canEdit,
+    required this.canDelete,
+    required this.canTransferShed,
+    required this.canViewShedTransferHistory,
     required this.onView,
     required this.onEdit,
     required this.onTransferShed,
@@ -1852,461 +2682,240 @@ class _HoverableCowTableRow extends StatefulWidget {
     required this.onToggleStatus,
     required this.onMarkDied,
     required this.onDelete,
-    this.isUpdatingStatus = false,
-    this.isUpdatingDied = false,
-    this.canEdit = true,
-    this.canDelete = true,
-    this.canTransferShed = true,
-    this.canViewShedTransferHistory = true,
   });
 
   @override
-  State<_HoverableCowTableRow> createState() => _HoverableCowTableRowState();
-}
-
-class _HoverableCowTableRowState extends State<_HoverableCowTableRow> {
-  bool _isHovered = false;
-
-  @override
   Widget build(BuildContext context) {
-    final cow = widget.cow;
-    final isDark = widget.isDark;
-
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeInOut,
-        decoration: BoxDecoration(
-          color: _isHovered
-              ? (isDark
-                  ? AppColors.surfaceDark.withValues(alpha: 0.85)
-                  : AppColors.primary.withValues(alpha: 0.045))
-              : Colors.transparent,
-          border: Border(
-            top: BorderSide(
-              color: isDark ? AppColors.borderDark : AppColors.borderLight,
-              width: 0.6,
+      onEnter: (_) => controller.hoverManager.onRowHover(index),
+      onExit: (_) => controller.hoverManager.onRowExit(index),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: controller.hoverManager.notifierFor(index),
+        builder: (context, isHovered, _) {
+          return Container(
+            height: 52,
+            width: 115,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: BoxDecoration(
+              color: isHovered
+                  ? (isDark
+                      ? AppColors.surfaceDark.withValues(alpha: 0.85)
+                      : AppColors.primary.withValues(alpha: 0.045))
+                  : (isDark ? AppColors.cardDark : AppColors.cardLight),
+              border: Border(
+                top: BorderSide(
+                  color: isDark
+                      ? AppColors.borderDark.withValues(alpha: 0.5)
+                      : AppColors.borderLight,
+                  width: 0.6,
+                ),
+              ),
             ),
-            left: BorderSide(
-              color: _isHovered
-                  ? (isDark ? AppColors.primaryLight : AppColors.primary)
-                  : Colors.transparent,
-              width: 3.5,
-            ),
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            // # Index
-            SizedBox(
-              width: 50,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                child: AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 160),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: _isHovered ? FontWeight.bold : FontWeight.w500,
-                    color: _isHovered
-                        ? (isDark ? AppColors.primaryLight : AppColors.primary)
-                        : AppColors.textSecondaryLight,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 1. View Icon Button (Static & Always visible)
+                _buildIconButton(
+                  icon: PhosphorIconsRegular.eye,
+                  tooltip: 'View Details',
+                  onTap: onView,
+                  color: isHovered
+                      ? AppColors.primary
+                      : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight),
+                ),
+                if (cow.canEdit && canEdit) ...[
+                  const SizedBox(width: 2),
+                  // 2. Edit Icon Button (Static & Always visible)
+                  _buildIconButton(
+                    icon: PhosphorIconsRegular.pencilSimple,
+                    tooltip: 'Edit Cattle',
+                    onTap: onEdit,
+                    color: isHovered
+                        ? AppColors.secondary
+                        : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight),
                   ),
-                  child: Text('${widget.index + 1}'),
-                ),
-              ),
-            ),
-
-            // Tag ID
-            Expanded(
-              flex: 4,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      curve: Curves.easeInOut,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: _isHovered ? 0.20 : 0.12),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: AppColors.primary.withValues(alpha: _isHovered ? 0.50 : 0.30),
-                          width: 1.0,
-                        ),
-                        boxShadow: _isHovered
-                            ? [
-                                BoxShadow(
-                                  color: AppColors.primary.withValues(alpha: 0.16),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]
-                            : [],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(PhosphorIconsRegular.tag, size: 13, color: AppColors.primary),
-                          const SizedBox(width: 6),
-                          Text(
-                            cow.tagId,
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.bold,
-                              fontFamily: 'monospace',
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // Alias / Calf Name
-            Expanded(
-              flex: 3,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                child: Text(
-                  cow.calfName?.isNotEmpty == true ? cow.calfName! : '—',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: _isHovered ? FontWeight.w600 : FontWeight.w500,
-                    fontStyle: cow.calfName?.isNotEmpty == true ? FontStyle.normal : FontStyle.italic,
-                    color: cow.calfName?.isNotEmpty == true
-                        ? (_isHovered
-                            ? (isDark ? Colors.white : Colors.black87)
-                            : (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight))
-                        : (isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
-                  ),
-                ),
-              ),
-            ),
-
-            // Gender Badge
-            Expanded(
-              flex: 3,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      curve: Curves.easeInOut,
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                      decoration: BoxDecoration(
-                        color: cow.isFemale
-                            ? const Color(0xFFE8F5E9)
-                            : const Color(0xFFE3F2FD),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: cow.isFemale
-                              ? const Color(0xFFA5D6A7)
-                              : const Color(0xFF90CAF9),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            cow.isFemale
-                                ? PhosphorIconsRegular.genderFemale
-                                : PhosphorIconsRegular.genderMale,
-                            size: 13,
-                            color: cow.isFemale ? AppColors.primary : Colors.blue.shade700,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            cow.isFemale ? 'Female' : 'Male',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: cow.isFemale ? AppColors.primary : Colors.blue.shade700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // Breed
-            Expanded(
-              flex: 4,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        curve: Curves.easeInOut,
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.teal.withValues(alpha: _isHovered ? 0.18 : 0.10),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: Colors.teal.withValues(alpha: _isHovered ? 0.45 : 0.25),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(PhosphorIconsRegular.dna, size: 12, color: Colors.teal),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                cow.breed?.breedName ?? '—',
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.teal,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Cow Type
-            Expanded(
-              flex: 3,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        curve: Curves.easeInOut,
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.blueGrey.withValues(alpha: _isHovered ? 0.20 : 0.12),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: Colors.blueGrey.withValues(alpha: _isHovered ? 0.50 : 0.30),
-                          ),
-                        ),
-                        child: Text(
-                          cow.cowType?.typeName ?? '—',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Gaushala
-            Expanded(
-              flex: 4,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppColors.secondary.withValues(alpha: _isHovered ? 0.20 : 0.12),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: AppColors.secondary.withValues(alpha: _isHovered ? 0.45 : 0.25),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.storefront_outlined,
-                              size: 13,
-                              color: AppColors.secondary,
-                            ),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                cow.gaushala?.gaushalaName ?? '—',
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.secondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Shed & Number
-            Expanded(
-              flex: 3,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                child: cow.shed != null
-                    ? Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              '${cow.shed!.shedName} (${cow.shed!.shedNumber})',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: _isHovered ? FontWeight.w600 : FontWeight.w500,
-                                color: _isHovered
-                                    ? (isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight)
-                                    : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight),
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    : Text(
-                        'Unassigned',
-                        style: TextStyle(fontSize: 12, color: isDark ? AppColors.textMutedDark : AppColors.textMutedLight),
-                      ),
-              ),
-            ),
-
-            // Status: Hierarchy (Deleted -> Died -> InActive -> Active)
-            Expanded(
-              flex: 3,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _buildCowStatusBadge(
-                      context: context,
-                      cow: cow,
-                      isDark: isDark,
-                      isUpdatingStatus: widget.isUpdatingStatus,
-                      isUpdatingDied: widget.isUpdatingDied,
-                      onToggleStatus: widget.onToggleStatus,
-                      onMarkDied: widget.onMarkDied,
-                      isMobile: false,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // Actions (View, Edit, More 3-dots Menu)
-            SizedBox(
-              width: 125,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Tooltip(
-                          message: 'View Details',
-                          waitDuration: const Duration(milliseconds: 300),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(6),
-                            mouseCursor: SystemMouseCursors.click,
-                            hoverColor: AppColors.primary.withValues(alpha: 0.12),
-                            onTap: widget.onView,
-                            child: Padding(
-                              padding: const EdgeInsets.all(5),
-                              child: Icon(
-                                PhosphorIconsRegular.eye,
-                                size: 17,
-                                color: _isHovered
-                                    ? AppColors.primary
-                                    : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (cow.canEdit && widget.canEdit) ...[
-                          const SizedBox(width: 3),
-                          Tooltip(
-                            message: 'Edit Cattle',
-                            waitDuration: const Duration(milliseconds: 300),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(6),
-                              mouseCursor: SystemMouseCursors.click,
-                              hoverColor: AppColors.secondary.withValues(alpha: 0.12),
-                              onTap: widget.onEdit,
-                              child: Padding(
-                                padding: const EdgeInsets.all(5),
-                                child: Icon(
-                                  PhosphorIconsRegular.pencilSimple,
-                                  size: 17,
-                                  color: _isHovered
-                                      ? AppColors.secondary
-                                      : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        _CowActionHoverMenu(
-                          cow: cow,
-                          isDark: isDark,
-                          isRowHovered: _isHovered,
-                          canEdit: cow.canEdit && widget.canEdit,
-                          canDelete: widget.canDelete,
-                          canTransferShed: widget.canTransferShed,
-                          canViewShedTransferHistory: widget.canViewShedTransferHistory,
-                          onTransferShed: widget.onTransferShed,
-                          onViewHistory: widget.onViewHistory,
-                          onToggleStatus: widget.onToggleStatus,
-                          onMarkDied: widget.onMarkDied,
-                          onDelete: widget.onDelete,
-                        ),
                 ],
-              ),
+                const SizedBox(width: 2),
+                // 3. More Menu (Popup)
+                _buildMoreMenu(context),
+              ],
             ),
-          ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildIconButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    required Color color,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 300),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: onTap,
+        hoverColor: color.withValues(alpha: 0.12),
+        child: Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          child: Icon(icon, size: 16, color: color),
         ),
       ),
-    ],
-  ),
-),
-);
+    );
+  }
+
+  Widget _buildMoreMenu(BuildContext context) {
+    final hasTransfer = cow.canTransferShed && canTransferShed;
+    final hasViewHistory = canViewShedTransferHistory;
+    final canToggle = cow.canEdit && canEdit;
+    final canDied = !cow.isDeleted && !cow.isDelete && cow.canEdit && canEdit;
+    final canDel = !cow.isDeleted && !cow.isDelete && canDelete;
+
+    if (!hasTransfer && !hasViewHistory && !canToggle && !canDied && !canDel) {
+      return const SizedBox(width: 28, height: 28);
+    }
+
+    return Tooltip(
+      message: 'More options',
+      waitDuration: const Duration(milliseconds: 300),
+      child: Builder(
+        builder: (btnContext) {
+          return InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () {
+              final box = btnContext.findRenderObject() as RenderBox?;
+              final pos = box != null
+                  ? box.localToGlobal(box.size.bottomRight(Offset.zero))
+                  : Offset.zero;
+              _showActionMenu(btnContext, pos);
+            },
+            child: Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              child: Icon(
+                PhosphorIconsRegular.dotsThreeVertical,
+                size: 16,
+                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showActionMenu(BuildContext context, Offset position) {
+    final RenderBox? overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+
+    final hasTransfer = cow.canTransferShed && canTransferShed;
+    final hasViewHistory = canViewShedTransferHistory;
+    final canToggle = cow.canEdit && canEdit;
+    final canDied = !cow.isDeleted && !cow.isDelete && cow.canEdit && canEdit;
+    final canDel = !cow.isDeleted && !cow.isDelete && canDelete;
+
+    showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(position.dx - 160, position.dy, 160, 0),
+        Offset.zero & overlay.size,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      color: isDark ? AppColors.cardDark : AppColors.cardLight,
+      items: [
+        if (hasTransfer)
+          const PopupMenuItem(
+            value: 'transfer',
+            child: Row(
+              children: [
+                Icon(PhosphorIconsRegular.arrowsLeftRight, size: 16, color: AppColors.primary),
+                SizedBox(width: 8),
+                Text('Transfer Shed', style: TextStyle(fontSize: 12.5)),
+              ],
+            ),
+          ),
+        if (hasViewHistory)
+          const PopupMenuItem(
+            value: 'history',
+            child: Row(
+              children: [
+                Icon(PhosphorIconsRegular.clockCounterClockwise, size: 16),
+                SizedBox(width: 8),
+                Text('Transfer History', style: TextStyle(fontSize: 12.5)),
+              ],
+            ),
+          ),
+        if (canToggle)
+          PopupMenuItem(
+            value: 'toggle_status',
+            child: Row(
+              children: [
+                Icon(
+                  cow.isActive ? PhosphorIconsRegular.pause : PhosphorIconsRegular.play,
+                  size: 16,
+                  color: cow.isActive ? Colors.amber.shade700 : AppColors.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(cow.isActive ? 'Deactivate' : 'Activate', style: const TextStyle(fontSize: 12.5)),
+              ],
+            ),
+          ),
+        if (canDied)
+          const PopupMenuItem(
+            value: 'mark_died',
+            child: Row(
+              children: [
+                Icon(PhosphorIconsRegular.skull, size: 16, color: Colors.blueGrey),
+                SizedBox(width: 8),
+                Text('Mark as Deceased', style: TextStyle(fontSize: 12.5)),
+              ],
+            ),
+          ),
+        if (canDel)
+          const PopupMenuItem(
+            value: 'delete',
+            child: Row(
+              children: [
+                Icon(PhosphorIconsRegular.trash, size: 16, color: Colors.redAccent),
+                SizedBox(width: 8),
+                Text('Delete Cow', style: TextStyle(fontSize: 12.5, color: Colors.redAccent)),
+              ],
+            ),
+          ),
+      ],
+    ).then((val) {
+      if (val == null) return;
+      switch (val) {
+        case 'transfer':
+          onTransferShed();
+          break;
+        case 'history':
+          onViewHistory();
+          break;
+        case 'toggle_status':
+          onToggleStatus();
+          break;
+        case 'mark_died':
+          onMarkDied();
+          break;
+        case 'delete':
+          onDelete();
+          break;
+      }
+    });
   }
 }
 
-/// Interactive hoverable metric tile with smooth elevation lift, border glow,
+/// Interactive hoverable metric tile/// Interactive hoverable metric tile with smooth elevation lift, border glow,
 /// and reactive theme adaptation.
 class _HoverableMetricTile extends StatefulWidget {
   final String title;

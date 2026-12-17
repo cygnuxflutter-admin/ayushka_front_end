@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/values/app_colors.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_loader.dart';
@@ -13,6 +14,14 @@ class ManageDepartmentsDialog extends StatelessWidget {
   const ManageDepartmentsDialog({super.key});
 
   static void show(BuildContext context) {
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const ManageDepartmentsDialog(),
+        ),
+      );
+      return;
+    }
     Get.dialog(
       const ManageDepartmentsDialog(),
       barrierDismissible: true,
@@ -23,31 +32,23 @@ class ManageDepartmentsDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isMobile = ResponsiveLayout.isMobile(context);
     final deptCtrl = Get.find<DepartmentController>();
     final workerCtrl = Get.isRegistered<WorkerController>() ? Get.find<WorkerController>() : null;
 
     final searchFieldCtrl = TextEditingController(text: deptCtrl.searchQuery.value);
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: MediaQuery.of(context).size.width < 500 ? 12 : 20,
-        vertical: 20,
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 680),
-        child: Padding(
-          padding: EdgeInsets.all(MediaQuery.of(context).size.width < 500 ? 16.0 : 24.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    final dialogContent = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // ---------------------------------------------------------
+        // HEADER
+        // ---------------------------------------------------------
+        if (!isMobile) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ---------------------------------------------------------
-              // HEADER
-              // ---------------------------------------------------------
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
                   Expanded(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,6 +108,7 @@ class ManageDepartmentsDialog extends StatelessWidget {
               const SizedBox(height: 18),
               const Divider(height: 1),
               const SizedBox(height: 18),
+            ],
 
               // ---------------------------------------------------------
               // ACTION & SEARCH BAR
@@ -261,26 +263,73 @@ class ManageDepartmentsDialog extends StatelessWidget {
                 }),
               ),
 
-              const SizedBox(height: 16),
-              // Footer close button
-              Align(
-                alignment: Alignment.centerRight,
-                child: CustomButton(
-                  text: 'Close',
-                  variant: ButtonVariant.outlined,
-                  width: 90,
-                  height: 38,
-                  onPressed: () {
-                    if (Get.isDialogOpen ?? false) {
-                      Get.back();
-                    } else if (context.mounted) {
-                      Navigator.of(context, rootNavigator: true).pop();
-                    }
-                  },
-                ),
-              ),
-            ],
+        if (!isMobile) ...[
+          const SizedBox(height: 16),
+          // Footer close button
+          Align(
+            alignment: Alignment.centerRight,
+            child: CustomButton(
+              text: 'Close',
+              variant: ButtonVariant.outlined,
+              width: 90,
+              height: 38,
+              onPressed: () {
+                if (Get.isDialogOpen ?? false) {
+                  Get.back();
+                } else if (context.mounted) {
+                  Navigator.of(context, rootNavigator: true).pop();
+                }
+              },
+            ),
           ),
+        ],
+      ],
+    );
+
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
+        appBar: AppBar(
+          title: const Text(
+            'Department Management',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: 'Back',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.add_rounded),
+              tooltip: 'Add Department',
+              onPressed: () {
+                deptCtrl.openAddDepartmentDialog(
+                  context,
+                  onSuccess: () => workerCtrl?.fetchDepartmentSummary(),
+                );
+              },
+            ),
+          ],
+          elevation: 0,
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: dialogContent,
+          ),
+        ),
+      );
+    }
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 680),
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: dialogContent,
         ),
       ),
     );

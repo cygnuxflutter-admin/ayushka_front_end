@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/values/app_colors.dart';
+import '../../../core/widgets/adaptive_dialog_frame.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../../core/widgets/custom_dropdown_search.dart';
 import '../../../core/widgets/custom_text_field.dart';
@@ -24,7 +25,7 @@ class DisposeStockDialog extends StatefulWidget {
     required MedicalBatchModel batch,
     MedicalItemModel? item,
   }) {
-    return showDialog<void>(
+    return showAppAdaptiveDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => DisposeStockDialog(batch: batch, item: item),
@@ -103,88 +104,78 @@ class _DisposeStockDialogState extends State<DisposeStockDialog> {
     final dateFormat = DateFormat('dd MMM yyyy');
     final isExpired = widget.batch.isExpired;
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      elevation: 12,
-      backgroundColor: Colors.white,
-      clipBehavior: Clip.antiAlias,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Modal Header
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-              decoration: BoxDecoration(
-                color: isExpired ? const Color(0xFFFDE8E8) : const Color(0xFFF7FAF4),
-                border: const Border(bottom: BorderSide(color: AppColors.borderLight)),
-              ),
-              child: Row(
-                children: [
-                  isExpired
-                      ? PulsingBadge(
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppColors.error.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              PhosphorIconsRegular.trash,
-                              color: AppColors.error,
-                              size: 22,
-                            ),
-                          ),
-                        )
-                      : Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            PhosphorIconsRegular.slidersHorizontal,
-                            color: AppColors.primary,
-                            size: 22,
-                          ),
-                        ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isExpired ? 'Dispose Expired Stock' : 'Stock Audit Adjustment',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: isExpired ? AppColors.error : AppColors.textPrimaryLight,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Batch: ${widget.batch.batchNumber}  •  ${widget.batch.itemName.isNotEmpty ? widget.batch.itemName : (widget.item?.itemName ?? '')}',
-                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+    final headerWidget = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+      decoration: BoxDecoration(
+        color: isExpired ? const Color(0xFFFDE8E8) : const Color(0xFFF7FAF4),
+        border: const Border(bottom: BorderSide(color: AppColors.borderLight)),
+      ),
+      child: Row(
+        children: [
+          isExpired
+              ? PulsingBadge(
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.error.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      PhosphorIconsRegular.trash,
+                      color: AppColors.error,
+                      size: 22,
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: AppColors.textMutedLight),
-                    onPressed: () => Navigator.of(context).pop(),
+                )
+              : Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                ],
-              ),
+                  child: const Icon(
+                    PhosphorIconsRegular.slidersHorizontal,
+                    color: AppColors.primary,
+                    size: 22,
+                  ),
+                ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isExpired ? 'Dispose Expired Stock' : 'Stock Audit Adjustment',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: isExpired ? AppColors.error : AppColors.textPrimaryLight,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Batch: ${widget.batch.batchNumber}  •  ${widget.batch.itemName.isNotEmpty ? widget.batch.itemName : (widget.item?.itemName ?? '')}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close, color: AppColors.textMutedLight),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
+    );
 
-            // Modal Body
-            Padding(
-              padding: const EdgeInsets.all(24),
-              child: Form(
+    return AdaptiveDialogFrame(
+      title: isExpired ? 'Dispose Expired Stock' : 'Stock Audit Adjustment',
+      header: headerWidget,
+      maxWidth: 520,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -295,35 +286,30 @@ class _DisposeStockDialogState extends State<DisposeStockDialog> {
                 ),
               ),
             ),
-
-            // Modal Footer
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              decoration: const BoxDecoration(
-                color: Color(0xFFF7FAF4),
-                border: Border(top: BorderSide(color: AppColors.borderLight)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  CustomButton(
-                    text: 'Cancel',
-                    variant: ButtonVariant.outlined,
-                    height: 42,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 14),
-                  Obx(
-                    () => CustomButton(
-                      text: 'Confirm Disposal',
-                      variant: ButtonVariant.danger,
-                      icon: PhosphorIconsRegular.trash,
-                      isLoading: controller.isSubmitting.value,
-                      height: 42,
-                      onPressed: _submit,
-                    ),
-                  ),
-                ],
+      footer: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        decoration: const BoxDecoration(
+          color: Color(0xFFF7FAF4),
+          border: Border(top: BorderSide(color: AppColors.borderLight)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            CustomButton(
+              text: 'Cancel',
+              variant: ButtonVariant.outlined,
+              height: 42,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            const SizedBox(width: 14),
+            Obx(
+              () => CustomButton(
+                text: 'Confirm Disposal',
+                variant: ButtonVariant.danger,
+                icon: PhosphorIconsRegular.trash,
+                isLoading: controller.isSubmitting.value,
+                height: 42,
+                onPressed: _submit,
               ),
             ),
           ],

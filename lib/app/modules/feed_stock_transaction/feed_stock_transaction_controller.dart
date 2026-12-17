@@ -7,6 +7,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/utils/file_download_helper.dart';
+import '../../core/utils/responsive_layout.dart';
 import '../../core/values/app_colors.dart';
 import '../../core/values/app_constants.dart';
 import '../../core/widgets/custom_button.dart';
@@ -24,6 +25,7 @@ import '../../data/services/gaushala_session_service.dart';
 import '../../data/services/permission_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
+import '../../core/widgets/adaptive_dialog_frame.dart';
 import '../feed_item/feed_item_controller.dart';
 
 /// Controller managing Feed Stock Transactions (Inward & Outward)
@@ -539,6 +541,8 @@ class FeedStockTransactionController extends GetxController {
                 Expanded(
                   child: Text(
                     DateFormat('dd MMM yyyy, hh:mm a').format(value),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 14,
                       color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
@@ -617,23 +621,255 @@ class FeedStockTransactionController extends GetxController {
     qtyController.addListener(updateCalculation);
     rateController.addListener(updateCalculation);
 
-    Get.dialog(
-      Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        backgroundColor: isDark ? AppColors.surfaceDark : AppColors.cardLight,
-        elevation: 12,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620, maxHeight: 850),
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Form(
-              key: formKey,
+    showAppAdaptiveDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        final isMobile = ResponsiveLayout.isMobile(dialogCtx);
+
+        // 1. Gaushala Selector Widget
+        final gaushalaWidget = Obx(() {
+          return CustomDropdownSearch<GaushalaModel>(
+            label: 'Gaushala',
+            isRequired: true,
+            hint: 'Select Gaushala',
+            prefixIcon: PhosphorIconsRegular.barn,
+            selectedItem: selectedGaushala.value,
+            items: gaushalas.toList(),
+            itemAsString: (g) => g.gaushalaName,
+            compareFn: (a, b) => a.id == b.id,
+            enabled: canChangeGaushala,
+            searchable: true,
+            searchHint: 'Search Gaushala...',
+            onChanged: (g) {
+              selectedGaushala.value = g;
+              selectedItem.value = null;
+              if (g != null) {
+                loadFeedItems(g.id);
+              }
+            },
+            validator: (g) => g == null ? 'Please select gaushala' : null,
+          );
+        });
+
+        // 2. Feed Item Selector Widget
+        final itemWidget = Obx(() {
+          final items = feedItems.where((i) {
+            final g = selectedGaushala.value;
+            if (g == null) return true;
+            if (i.gaushalaId == null || i.gaushalaId!.isEmpty) return true;
+            return i.gaushalaId == g.id || i.gaushalaId == g.gaushalaName;
+          }).toList();
+
+          return CustomDropdownSearch<FeedItemModel>(
+            label: 'Feed Item',
+            isRequired: true,
+            hint: 'Select Feed Item',
+            prefixIcon: PhosphorIconsRegular.grains,
+            selectedItem: selectedItem.value,
+            items: items,
+            itemAsString: (item) => '${item.itemName} (${item.currentStock} ${item.unit})',
+            compareFn: (a, b) => a.id == b.id,
+            searchable: true,
+            searchHint: 'Search feed item...',
+            onChanged: (item) {
+              selectedItem.value = item;
+              if (item != null && item.unitPrice > 0 && rateController.text.isEmpty) {
+                rateController.text = item.unitPrice.toStringAsFixed(2);
+                updateCalculation();
+              }
+            },
+            validator: (item) => item == null ? 'Please select an item' : null,
+          );
+        });
+
+        // 3. Inward Reason Widget
+        final reasonWidget = Obx(() {
+          return CustomDropdownSearch<FeedStockTransactionReason>(
+            label: 'Inward Reason',
+            isRequired: true,
+            hint: 'Select Reason',
+            prefixIcon: PhosphorIconsRegular.tag,
+            selectedItem: selectedReason.value,
+            items: FeedStockTransactionReason.inwardReasons,
+            itemAsString: (r) => r.label,
+            compareFn: (a, b) => a == b,
+            onChanged: (val) {
+              if (val != null) selectedReason.value = val;
+            },
+          );
+        });
+
+        // 4. Date & Time Widget
+        final dateTimeWidget = Obx(() {
+          return _buildDateTimePickerField(
+            context: dialogCtx,
+            label: 'Date & Time',
+            value: txDate.value,
+            isRequired: true,
+            onChanged: (newDt) => txDate.value = newDt,
+          );
+        });
+
+        // 5. Quantity Widget
+        final qtyWidget = Obx(() {
+          final unitStr = selectedItem.value?.unit ?? 'KG';
+          return CustomTextField(
+            controller: qtyController,
+            label: 'Quantity ($unitStr) *',
+            hint: 'e.g. 500',
+            prefixIcon: const Icon(PhosphorIconsRegular.scales, size: 18),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+            ],
+            validator: (val) {
+              if (val == null || val.trim().isEmpty) return 'Enter quantity';
+              final n = double.tryParse(val.trim());
+              if (n == null || n <= 0) return 'Must be > 0';
+              return null;
+            },
+          );
+        });
+
+        // 6. Rate Widget
+        final rateWidget = CustomTextField(
+          controller: rateController,
+          label: 'Rate per Unit (â‚¹)',
+          hint: 'e.g. 15.00',
+          prefixIcon: const Icon(PhosphorIconsRegular.currencyInr, size: 18),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+          ],
+        );
+
+        // 7. Live Calculation & Stock Preview Card
+        final previewWidget = Obx(() {
+          final item = selectedItem.value;
+          final qty = double.tryParse(qtyController.text.trim()) ?? 0.0;
+          final current = item?.currentStock ?? 0.0;
+          final after = current + qty;
+          final total = calculatedTotal.value;
+
+          return Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF10B981).withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: const Color(0xFF10B981).withValues(alpha: 0.25),
+              ),
+            ),
+            child: isMobile
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(PhosphorIconsRegular.chartLineUp, color: Color(0xFF10B981), size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: 'Stock Preview: ${current.toStringAsFixed(1)} + ${qty.toStringAsFixed(1)} = ',
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                                  ),
+                                  TextSpan(
+                                    text: '${after.toStringAsFixed(1)} ${item?.unit ?? 'KG'}',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF10B981),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (total > 0) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(PhosphorIconsRegular.receipt, color: Color(0xFF10B981), size: 16),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Total Cost: â‚¹${NumberFormat('#,##,###.##').format(total)}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF047857),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(PhosphorIconsRegular.chartLineUp, color: Color(0xFF10B981), size: 18),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Stock Preview: ${current.toStringAsFixed(1)} + ${qty.toStringAsFixed(1)} = ',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                          ),
+                          Text(
+                            '${after.toStringAsFixed(1)} ${item?.unit ?? 'KG'}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF10B981),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (total > 0)
+                        Text(
+                          'Total: â‚¹${NumberFormat('#,##,###.##').format(total)}',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                    ],
+                  ),
+          );
+        });
+
+        // 8. Supplier Widget
+        final supplierWidget = CustomTextField(
+          controller: supplierController,
+          label: 'Supplier / Donor Name',
+          hint: 'e.g. Ram Agro Traders',
+          prefixIcon: const Icon(PhosphorIconsRegular.user, size: 18),
+        );
+
+        // 9. Bill No Widget
+        final billNoWidget = CustomTextField(
+          controller: billNoController,
+          label: 'Bill / Receipt No.',
+          hint: 'e.g. INV-1024',
+          prefixIcon: const Icon(PhosphorIconsRegular.receipt, size: 18),
+        );
+
+        return Form(
+          key: formKey,
+          child: AdaptiveDialogFrame(
+            title: 'Record Inward Stock',
+            maxWidth: 620,
+            maxHeight: 850,
+            header: Padding(
+              padding: const EdgeInsets.all(20.0).copyWith(bottom: 12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Dialog Header
                   Row(
                     children: [
                       Container(
@@ -676,8 +912,8 @@ class FeedStockTransactionController extends GetxController {
                         icon: const Icon(Icons.close_rounded, size: 20),
                         tooltip: 'Close',
                         onPressed: () {
-                          if (Navigator.of(context, rootNavigator: true).canPop()) {
-                            Navigator.of(context, rootNavigator: true).pop();
+                          if (Navigator.of(dialogCtx, rootNavigator: true).canPop()) {
+                            Navigator.of(dialogCtx, rootNavigator: true).pop();
                           } else if (Get.isDialogOpen == true) {
                             Get.back();
                           }
@@ -685,373 +921,341 @@ class FeedStockTransactionController extends GetxController {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   const Divider(height: 1),
-                  const SizedBox(height: 16),
-
-                  // Scrollable Body
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // 1. Gaushala & Item Selector
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Gaushala Selector
-                              Expanded(
-                                child: Obx(() {
-                                  return CustomDropdownSearch<GaushalaModel>(
-                                    label: 'Gaushala',
-                                    isRequired: true,
-                                    hint: 'Select Gaushala',
-                                    prefixIcon: PhosphorIconsRegular.barn,
-                                    selectedItem: selectedGaushala.value,
-                                    items: gaushalas.toList(),
-                                    itemAsString: (g) => g.gaushalaName,
-                                    compareFn: (a, b) => a.id == b.id,
-                                    enabled: canChangeGaushala,
-                                    searchable: true,
-                                    searchHint: 'Search Gaushala...',
-                                    onChanged: (g) {
-                                      selectedGaushala.value = g;
-                                      selectedItem.value = null;
-                                      if (g != null) {
-                                        loadFeedItems(g.id);
-                                      }
-                                    },
-                                    validator: (g) => g == null ? 'Please select gaushala' : null,
-                                  );
-                                }),
-                              ),
-                              const SizedBox(width: 14),
-
-                              // Item Selector
-                              Expanded(
-                                child: Obx(() {
-                                  final items = feedItems.where((i) {
-                                    final g = selectedGaushala.value;
-                                    if (g == null) return true;
-                                    if (i.gaushalaId == null || i.gaushalaId!.isEmpty) return true;
-                                    return i.gaushalaId == g.id || i.gaushalaId == g.gaushalaName;
-                                  }).toList();
-
-                                  return CustomDropdownSearch<FeedItemModel>(
-                                    label: 'Feed Item',
-                                    isRequired: true,
-                                    hint: 'Select Feed Item',
-                                    prefixIcon: PhosphorIconsRegular.grains,
-                                    selectedItem: selectedItem.value,
-                                    items: items,
-                                    itemAsString: (item) => '${item.itemName} (${item.currentStock} ${item.unit})',
-                                    compareFn: (a, b) => a.id == b.id,
-                                    searchable: true,
-                                    searchHint: 'Search feed item...',
-                                    onChanged: (item) {
-                                      selectedItem.value = item;
-                                      if (item != null && item.unitPrice > 0 && rateController.text.isEmpty) {
-                                        rateController.text = item.unitPrice.toStringAsFixed(2);
-                                        updateCalculation();
-                                      }
-                                    },
-                                    validator: (item) => item == null ? 'Please select an item' : null,
-                                  );
-                                }),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 2. Reason & Date
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Reason dropdown
-                              Expanded(
-                                child: Obx(() {
-                                  return CustomDropdownSearch<FeedStockTransactionReason>(
-                                    label: 'Inward Reason',
-                                    isRequired: true,
-                                    hint: 'Select Reason',
-                                    prefixIcon: PhosphorIconsRegular.tag,
-                                    selectedItem: selectedReason.value,
-                                    items: FeedStockTransactionReason.inwardReasons,
-                                    itemAsString: (r) => r.label,
-                                    compareFn: (a, b) => a == b,
-                                    onChanged: (val) {
-                                      if (val != null) selectedReason.value = val;
-                                    },
-                                  );
-                                }),
-                              ),
-                              const SizedBox(width: 14),
-
-                              // Date selector
-                              Expanded(
-                                child: Obx(() {
-                                  return _buildDateTimePickerField(
-                                    context: context,
-                                    label: 'Date & Time',
-                                    value: txDate.value,
-                                    isRequired: true,
-                                    onChanged: (newDt) => txDate.value = newDt,
-                                  );
-                                }),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 3. Quantity & Rate per Unit
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Obx(() {
-                                  final unitStr = selectedItem.value?.unit ?? 'KG';
-                                  return CustomTextField(
-                                    controller: qtyController,
-                                    label: 'Quantity ($unitStr) *',
-                                    hint: 'e.g. 500',
-                                    prefixIcon: const Icon(PhosphorIconsRegular.scales, size: 18),
-                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                                    ],
-                                    validator: (val) {
-                                      if (val == null || val.trim().isEmpty) return 'Enter quantity';
-                                      final n = double.tryParse(val.trim());
-                                      if (n == null || n <= 0) return 'Must be > 0';
-                                      return null;
-                                    },
-                                  );
-                                }),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: CustomTextField(
-                                  controller: rateController,
-                                  label: 'Rate per Unit (₹)',
-                                  hint: 'e.g. 15.00',
-                                  prefixIcon: const Icon(PhosphorIconsRegular.currencyInr, size: 18),
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  inputFormatters: [
-                                    FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-
-                          // Live Calculation & Stock Preview Card
-                          Obx(() {
-                            final item = selectedItem.value;
-                            final qty = double.tryParse(qtyController.text.trim()) ?? 0.0;
-                            final current = item?.currentStock ?? 0.0;
-                            final after = current + qty;
-                            final total = calculatedTotal.value;
-
-                            return Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF10B981).withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: const Color(0xFF10B981).withValues(alpha: 0.25),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Row(
-                                    children: [
-                                      const Icon(PhosphorIconsRegular.chartLineUp, color: Color(0xFF10B981), size: 18),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        'Stock Preview: ${current.toStringAsFixed(1)} + ${qty.toStringAsFixed(1)} = ',
-                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-                                      ),
-                                      Text(
-                                        '${after.toStringAsFixed(1)} ${item?.unit ?? 'KG'}',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF10B981),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  if (total > 0)
-                                    Text(
-                                      'Total: ₹${NumberFormat('#,##,###.##').format(total)}',
-                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                                    ),
-                                ],
-                              ),
-                            );
-                          }),
-                          const SizedBox(height: 14),
-
-                          // 4. Supplier / Donor & Bill/Receipt No.
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: CustomTextField(
-                                  controller: supplierController,
-                                  label: 'Supplier / Donor Name',
-                                  hint: 'e.g. Ram Agro Traders',
-                                  prefixIcon: const Icon(PhosphorIconsRegular.user, size: 18),
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: CustomTextField(
-                                  controller: billNoController,
-                                  label: 'Bill / Receipt No.',
-                                  hint: 'e.g. INV-1024',
-                                  prefixIcon: const Icon(PhosphorIconsRegular.receipt, size: 18),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 5. Vehicle Number & Notes
-                          CustomTextField(
-                            controller: vehicleController,
-                            label: 'Vehicle Number',
-                            hint: 'e.g. GJ-01-AB-1234',
-                            prefixIcon: const Icon(PhosphorIconsRegular.truck, size: 18),
-                          ),
-                          const SizedBox(height: 14),
-
-                          CustomTextField(
-                            controller: notesController,
-                            label: 'Notes / Remarks',
-                            hint: 'e.g. Fresh green fodder cutting batch',
-                            prefixIcon: const Icon(PhosphorIconsRegular.note, size: 18),
-                            maxLines: 2,
-                          ),
-                        ],
-                      ),
+                ],
+              ),
+            ),
+            body: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                isMobile ? 16.0 : 20.0,
+                isMobile ? 16.0 : 16.0,
+                isMobile ? 16.0 : 20.0,
+                isMobile ? 24.0 : 20.0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 1. Gaushala & Item Selector
+                  if (isMobile) ...[
+                    gaushalaWidget,
+                    const SizedBox(height: 14),
+                    itemWidget,
+                  ] else ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: gaushalaWidget),
+                        const SizedBox(width: 14),
+                        Expanded(child: itemWidget),
+                      ],
                     ),
+                  ],
+                  const SizedBox(height: 14),
+
+                  // 2. Reason & Date
+                  if (isMobile) ...[
+                    reasonWidget,
+                    const SizedBox(height: 14),
+                    dateTimeWidget,
+                  ] else ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: reasonWidget),
+                        const SizedBox(width: 14),
+                        Expanded(child: dateTimeWidget),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+
+                  // 3. Quantity & Rate per Unit
+                  if (isMobile) ...[
+                    qtyWidget,
+                    const SizedBox(height: 14),
+                    rateWidget,
+                  ] else ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: qtyWidget),
+                        const SizedBox(width: 14),
+                        Expanded(child: rateWidget),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+
+                  // Live Calculation & Stock Preview Card
+                  previewWidget,
+                  const SizedBox(height: 14),
+
+                  // 4. Supplier / Donor & Bill/Receipt No.
+                  if (isMobile) ...[
+                    supplierWidget,
+                    const SizedBox(height: 14),
+                    billNoWidget,
+                  ] else ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: supplierWidget),
+                        const SizedBox(width: 14),
+                        Expanded(child: billNoWidget),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+
+                  // 5. Vehicle Number & Notes
+                  CustomTextField(
+                    controller: vehicleController,
+                    label: 'Vehicle Number',
+                    hint: 'e.g. GJ-01-AB-1234',
+                    prefixIcon: const Icon(PhosphorIconsRegular.truck, size: 18),
                   ),
+                  const SizedBox(height: 14),
 
-                  // Actions
-                  const SizedBox(height: 16),
-                  const Divider(height: 1),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () {
-                          if (Navigator.of(context, rootNavigator: true).canPop()) {
-                            Navigator.of(context, rootNavigator: true).pop();
-                          } else if (Get.isDialogOpen == true) {
-                            Get.back();
-                          }
-                        },
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: 12),
-                      Obx(() {
-                        return CustomButton(
-                          text: 'Record Inward Stock',
-                          icon: PhosphorIconsRegular.checkCircle,
-                          isLoading: isSubmitting.value,
-                          onPressed: isSubmitting.value
-                              ? null
-                              : () async {
-                                  if (!formKey.currentState!.validate()) return;
-                                  final gId = selectedGaushala.value?.id;
-                                  final itm = selectedItem.value;
-                                  if (gId == null || itm == null) return;
-
-                                  final q = double.tryParse(qtyController.text.trim()) ?? 0.0;
-                                  final r = double.tryParse(rateController.text.trim());
-
-                                  isSubmitting.value = true;
-                                  try {
-                                    final req = FeedStockInwardRequest(
-                                      gaushalaId: gId,
-                                      itemId: itm.id,
-                                      quantity: q,
-                                      unit: itm.unit,
-                                      reason: selectedReason.value.code,
-                                      ratePerUnit: r,
-                                      supplierOrDonorName: supplierController.text.trim(),
-                                      billOrReceiptNo: billNoController.text.trim(),
-                                      vehicleNumber: vehicleController.text.trim(),
-                                      transactionDate: txDate.value,
-                                      notes: notesController.text.trim(),
-                                    );
-
-                                    final tx = await _apiService.recordInwardStock(req);
-
-                                    // 1. Calculate updated stock
-                                    final itemIndex = feedItems.indexWhere((i) => i.id == itm.id);
-                                    final current = itemIndex != -1 ? feedItems[itemIndex] : null;
-                                    final updatedStock = (tx.stockAfter > 0)
-                                        ? tx.stockAfter
-                                        : ((current?.currentStock ?? itm.currentStock) + q);
-
-                                    // 2. Dispose reactive worker immediately
-                                    itemWorker?.dispose();
-                                    itemWorker = null;
-
-                                    // 3. Close dialog safely before showing snackbars or refreshing
-                                    if (Navigator.of(context, rootNavigator: true).canPop()) {
-                                      Navigator.of(context, rootNavigator: true).pop();
-                                    } else if (Get.isDialogOpen == true) {
-                                      Get.back();
-                                    }
-
-                                    // 4. Update in-memory item stock for instant reactivity
-                                    if (itemIndex != -1 && current != null) {
-                                      feedItems[itemIndex] = current.copyWith(currentStock: updatedStock);
-                                      feedItems.refresh();
-                                    }
-
-                                    // 5. Show success notification
-                                    CustomSnackbar.showSuccess(
-                                      title: 'Stock Inward Recorded',
-                                      message: 'Successfully recorded +$q ${itm.unit} of ${itm.itemName}',
-                                    );
-
-                                    // 6. Refresh transactions and master lists from backend asynchronously
-                                    refreshTransactions(gaushalaId: gId);
-
-                                    // 7. Keep FeedItemController in sync if active
-                                    if (Get.isRegistered<FeedItemController>()) {
-                                      Get.find<FeedItemController>().fetchFeedItems();
-                                    }
-                                  } catch (e) {
-                                    CustomSnackbar.showError(
-                                      title: 'Failed',
-                                      message: 'Failed to record inward transaction: $e',
-                                    );
-                                  } finally {
-                                    isSubmitting.value = false;
-                                  }
-                                },
-                        );
-                      }),
-                    ],
+                  CustomTextField(
+                    controller: notesController,
+                    label: 'Notes / Remarks',
+                    hint: 'e.g. Fresh green fodder cutting batch',
+                    prefixIcon: const Icon(PhosphorIconsRegular.note, size: 18),
+                    maxLines: 2,
                   ),
                 ],
               ),
             ),
+            footer: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: isMobile ? 16.0 : 20.0,
+                vertical: isMobile ? 12.0 : 14.0,
+              ),
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.surfaceDark : AppColors.cardLight,
+                border: Border(
+                  top: BorderSide(
+                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                    width: 1,
+                  ),
+                ),
+              ),
+              child: isMobile
+                  ? Row(
+                      children: [
+                        Expanded(
+                          flex: 1,
+                          child: CustomButton(
+                            text: 'Cancel',
+                            variant: ButtonVariant.outlined,
+                            height: 46,
+                            onPressed: () {
+                              if (Navigator.of(dialogCtx, rootNavigator: true).canPop()) {
+                                Navigator.of(dialogCtx, rootNavigator: true).pop();
+                              } else if (Get.isDialogOpen == true) {
+                                Get.back();
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: Obx(() {
+                            return CustomButton(
+                              text: 'Record Inward',
+                              icon: PhosphorIconsRegular.checkCircle,
+                              isLoading: isSubmitting.value,
+                              height: 46,
+                              onPressed: isSubmitting.value
+                                  ? null
+                                  : () async {
+                                      if (!formKey.currentState!.validate()) return;
+                                      final gId = selectedGaushala.value?.id;
+                                      final itm = selectedItem.value;
+                                      if (gId == null || itm == null) return;
+
+                                      final q = double.tryParse(qtyController.text.trim()) ?? 0.0;
+                                      final r = double.tryParse(rateController.text.trim());
+
+                                      isSubmitting.value = true;
+                                      try {
+                                        final req = FeedStockInwardRequest(
+                                          gaushalaId: gId,
+                                          itemId: itm.id,
+                                          quantity: q,
+                                          unit: itm.unit,
+                                          reason: selectedReason.value.code,
+                                          ratePerUnit: r,
+                                          supplierOrDonorName: supplierController.text.trim(),
+                                          billOrReceiptNo: billNoController.text.trim(),
+                                          vehicleNumber: vehicleController.text.trim(),
+                                          transactionDate: txDate.value,
+                                          notes: notesController.text.trim(),
+                                        );
+
+                                        final tx = await _apiService.recordInwardStock(req);
+
+                                        // 1. Calculate updated stock
+                                        final itemIndex = feedItems.indexWhere((i) => i.id == itm.id);
+                                        final current = itemIndex != -1 ? feedItems[itemIndex] : null;
+                                        final updatedStock = (tx.stockAfter > 0)
+                                            ? tx.stockAfter
+                                            : ((current?.currentStock ?? itm.currentStock) + q);
+
+                                        // 2. Dispose reactive worker immediately
+                                        itemWorker?.dispose();
+                                        itemWorker = null;
+
+                                        // 3. Close dialog safely before showing snackbars or refreshing
+                                        if (dialogCtx.mounted && Navigator.of(dialogCtx, rootNavigator: true).canPop()) {
+                                          Navigator.of(dialogCtx, rootNavigator: true).pop();
+                                        } else if (Get.isDialogOpen == true) {
+                                          Get.back();
+                                        }
+
+                                        // 4. Update in-memory item stock for instant reactivity
+                                        if (itemIndex != -1 && current != null) {
+                                          feedItems[itemIndex] = current.copyWith(currentStock: updatedStock);
+                                          feedItems.refresh();
+                                        }
+
+                                        // 5. Show success notification
+                                        CustomSnackbar.showSuccess(
+                                          title: 'Stock Inward Recorded',
+                                          message: 'Successfully recorded +$q ${itm.unit} of ${itm.itemName}',
+                                        );
+
+                                        // 6. Refresh transactions and master lists from backend asynchronously
+                                        refreshTransactions(gaushalaId: gId);
+
+                                        // 7. Keep FeedItemController in sync if active
+                                        if (Get.isRegistered<FeedItemController>()) {
+                                          Get.find<FeedItemController>().fetchFeedItems();
+                                        }
+                                      } catch (e) {
+                                        CustomSnackbar.showError(
+                                          title: 'Failed',
+                                          message: 'Failed to record inward transaction: $e',
+                                        );
+                                      } finally {
+                                        isSubmitting.value = false;
+                                      }
+                                    },
+                            );
+                          }),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () {
+                            if (Navigator.of(dialogCtx, rootNavigator: true).canPop()) {
+                              Navigator.of(dialogCtx, rootNavigator: true).pop();
+                            } else if (Get.isDialogOpen == true) {
+                              Get.back();
+                            }
+                          },
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 12),
+                        Obx(() {
+                          return CustomButton(
+                            text: 'Record Inward Stock',
+                            icon: PhosphorIconsRegular.checkCircle,
+                            isLoading: isSubmitting.value,
+                            onPressed: isSubmitting.value
+                                ? null
+                                : () async {
+                                    if (!formKey.currentState!.validate()) return;
+                                    final gId = selectedGaushala.value?.id;
+                                    final itm = selectedItem.value;
+                                    if (gId == null || itm == null) return;
+
+                                    final q = double.tryParse(qtyController.text.trim()) ?? 0.0;
+                                    final r = double.tryParse(rateController.text.trim());
+
+                                    isSubmitting.value = true;
+                                    try {
+                                      final req = FeedStockInwardRequest(
+                                        gaushalaId: gId,
+                                        itemId: itm.id,
+                                        quantity: q,
+                                        unit: itm.unit,
+                                        reason: selectedReason.value.code,
+                                        ratePerUnit: r,
+                                        supplierOrDonorName: supplierController.text.trim(),
+                                        billOrReceiptNo: billNoController.text.trim(),
+                                        vehicleNumber: vehicleController.text.trim(),
+                                        transactionDate: txDate.value,
+                                        notes: notesController.text.trim(),
+                                      );
+
+                                      final tx = await _apiService.recordInwardStock(req);
+
+                                      // 1. Calculate updated stock
+                                      final itemIndex = feedItems.indexWhere((i) => i.id == itm.id);
+                                      final current = itemIndex != -1 ? feedItems[itemIndex] : null;
+                                      final updatedStock = (tx.stockAfter > 0)
+                                          ? tx.stockAfter
+                                          : ((current?.currentStock ?? itm.currentStock) + q);
+
+                                      // 2. Dispose reactive worker immediately
+                                      itemWorker?.dispose();
+                                      itemWorker = null;
+
+                                      // 3. Close dialog safely before showing snackbars or refreshing
+                                      if (dialogCtx.mounted && Navigator.of(dialogCtx, rootNavigator: true).canPop()) {
+                                        Navigator.of(dialogCtx, rootNavigator: true).pop();
+                                      } else if (Get.isDialogOpen == true) {
+                                        Get.back();
+                                      }
+
+                                      // 4. Update in-memory item stock for instant reactivity
+                                      if (itemIndex != -1 && current != null) {
+                                        feedItems[itemIndex] = current.copyWith(currentStock: updatedStock);
+                                        feedItems.refresh();
+                                      }
+
+                                      // 5. Show success notification
+                                      CustomSnackbar.showSuccess(
+                                        title: 'Stock Inward Recorded',
+                                        message: 'Successfully recorded +$q ${itm.unit} of ${itm.itemName}',
+                                      );
+
+                                      // 6. Refresh transactions and master lists from backend asynchronously
+                                      refreshTransactions(gaushalaId: gId);
+
+                                      // 7. Keep FeedItemController in sync if active
+                                      if (Get.isRegistered<FeedItemController>()) {
+                                        Get.find<FeedItemController>().fetchFeedItems();
+                                      }
+                                    } catch (e) {
+                                      CustomSnackbar.showError(
+                                        title: 'Failed',
+                                        message: 'Failed to record inward transaction: $e',
+                                      );
+                                    } finally {
+                                      isSubmitting.value = false;
+                                    }
+                                  },
+                          );
+                        }),
+                      ],
+                    ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     ).whenComplete(() {
       itemWorker?.dispose();
       itemWorker = null;
@@ -1137,23 +1341,260 @@ class FeedStockTransactionController extends GetxController {
       }
     });
 
-    Get.dialog(
-      Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        backgroundColor: isDark ? AppColors.surfaceDark : AppColors.cardLight,
-        elevation: 12,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620, maxHeight: 820),
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Form(
-              key: formKey,
+    showAppAdaptiveDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        final isMobile = ResponsiveLayout.isMobile(dialogCtx);
+
+        // 1. Gaushala Selector Widget
+        final gaushalaWidget = Obx(() {
+          return CustomDropdownSearch<GaushalaModel>(
+            label: 'Gaushala',
+            isRequired: true,
+            hint: 'Select Gaushala',
+            prefixIcon: PhosphorIconsRegular.barn,
+            selectedItem: selectedGaushala.value,
+            items: gaushalas.toList(),
+            itemAsString: (g) => g.gaushalaName,
+            compareFn: (a, b) => a.id == b.id,
+            enabled: canChangeGaushala,
+            searchable: true,
+            searchHint: 'Search Gaushala...',
+            onChanged: (g) {
+              selectedGaushala.value = g;
+              selectedItem.value = null;
+              selectedShed.value = null;
+              qtyController.clear();
+              enteredQty.value = 0.0;
+              if (g != null) {
+                loadFeedItems(g.id);
+                loadSheds(g.id);
+              }
+            },
+            validator: (g) => g == null ? 'Please select gaushala' : null,
+          );
+        });
+
+        // 2. Feed Item Selector Widget
+        final itemWidget = Obx(() {
+          final items = feedItems.where((i) {
+            final g = selectedGaushala.value;
+            if (g == null) return true;
+            if (i.gaushalaId == null || i.gaushalaId!.isEmpty) return true;
+            return i.gaushalaId == g.id || i.gaushalaId == g.gaushalaName;
+          }).toList();
+
+          return CustomDropdownSearch<FeedItemModel>(
+            label: 'Feed Item',
+            isRequired: true,
+            hint: 'Select Feed Item',
+            prefixIcon: PhosphorIconsRegular.grains,
+            selectedItem: selectedItem.value,
+            items: items,
+            itemAsString: (item) => '${item.itemName} (${item.currentStock} ${item.unit})',
+            compareFn: (a, b) => a.id == b.id,
+            searchable: true,
+            searchHint: 'Search feed item...',
+            onChanged: (item) {
+              selectedItem.value = item;
+              if (item != null) {
+                if (item.currentStock <= 0) {
+                  qtyController.clear();
+                  enteredQty.value = 0.0;
+                  CustomSnackbar.showWarning(
+                    title: 'Out of Stock',
+                    message: '${item.itemName} has 0 ${item.unit} available stock.',
+                  );
+                } else if (qtyController.text.trim().isNotEmpty) {
+                  validateAndClampQuantity(qtyController.text.trim());
+                }
+              }
+            },
+            validator: (item) => item == null ? 'Please select an item' : null,
+          );
+        });
+
+        // 3. Reason Dropdown Widget
+        final reasonWidget = Obx(() {
+          return CustomDropdownSearch<FeedStockTransactionReason>(
+            label: 'Outward Reason',
+            isRequired: true,
+            hint: 'Select Reason',
+            prefixIcon: PhosphorIconsRegular.tag,
+            selectedItem: selectedReason.value,
+            items: FeedStockTransactionReason.outwardReasons,
+            itemAsString: (r) => r.label,
+            compareFn: (a, b) => a == b,
+            onChanged: (val) {
+              if (val != null) selectedReason.value = val;
+            },
+          );
+        });
+
+        // 4. Shed Dropdown Widget
+        final shedWidget = Obx(() {
+          final gId = selectedGaushala.value?.id;
+          final shedList = sheds.where((s) {
+            if (gId == null) return true;
+            return s.gaushalaId == gId;
+          }).toList();
+
+          final isFeeding = selectedReason.value == FeedStockTransactionReason.dailyFeeding;
+
+          return CustomDropdownSearch<ShedModel>(
+            label: isFeeding ? 'Feeding Shed' : 'Destination Shed',
+            isRequired: false,
+            hint: 'Select Shed',
+            prefixIcon: PhosphorIconsRegular.warehouse,
+            selectedItem: selectedShed.value,
+            items: shedList,
+            itemAsString: (s) => s.display,
+            compareFn: (a, b) => a.id == b.id,
+            searchable: true,
+            searchHint: 'Search Shed...',
+            onChanged: (s) => selectedShed.value = s,
+            onClear: () => selectedShed.value = null,
+          );
+        });
+
+        // 5. Quantity Widget
+        final quantityWidget = Obx(() {
+          final item = selectedItem.value;
+          final unitStr = item?.unit ?? 'KG';
+          final maxStock = item?.currentStock ?? 0.0;
+          final maxStockFormatted = (maxStock % 1 == 0)
+              ? maxStock.toInt().toString()
+              : maxStock.toString();
+          final hasItem = item != null;
+          final isOutOfStock = hasItem && maxStock <= 0;
+
+          return CustomTextField(
+            controller: qtyController,
+            label: 'Outward Quantity ($unitStr) *',
+            hint: !hasItem
+                ? 'Select feed item first'
+                : isOutOfStock
+                    ? 'Out of stock (0 $unitStr)'
+                    : 'e.g. 300 (Max: $maxStockFormatted)',
+            prefixIcon: const Icon(PhosphorIconsRegular.scales, size: 18),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+            ],
+            enabled: hasItem && !isOutOfStock,
+            onChanged: validateAndClampQuantity,
+            validator: (val) {
+              if (val == null || val.trim().isEmpty) return 'Enter quantity';
+              final n = double.tryParse(val.trim());
+              if (n == null || n <= 0) return 'Must be > 0';
+              if (selectedItem.value != null && n > selectedItem.value!.currentStock) {
+                return 'Exceeds available stock ($maxStockFormatted ${selectedItem.value!.unit})';
+              }
+              return null;
+            },
+          );
+        });
+
+        // 6. Date & Time Widget
+        final dateTimeWidget = Obx(() {
+          return _buildDateTimePickerField(
+            context: dialogCtx,
+            label: 'Date & Time',
+            value: txDate.value,
+            isRequired: true,
+            onChanged: (newDt) => txDate.value = newDt,
+          );
+        });
+
+        // 7. Live Stock Impact Card Widget
+        final impactCardWidget = Obx(() {
+          final item = selectedItem.value;
+          final qty = enteredQty.value;
+          final current = item?.currentStock ?? 0.0;
+          final remaining = current - qty;
+          final isExceeded = item != null && qty > current;
+          final isZeroStock = item != null && current <= 0;
+          final isWarning = isExceeded || isZeroStock;
+
+          final currentStr = (current % 1 == 0)
+              ? current.toInt().toString()
+              : current.toStringAsFixed(1);
+          final qtyStr = (qty % 1 == 0)
+              ? qty.toInt().toString()
+              : qty.toStringAsFixed(1);
+          final remVal = remaining < 0 ? 0.0 : remaining;
+          final remStr = (remVal % 1 == 0)
+              ? remVal.toInt().toString()
+              : remVal.toStringAsFixed(1);
+
+          String message;
+          if (item == null) {
+            message = 'Select an item to view live stock impact';
+          } else if (isZeroStock) {
+            message = 'Item is out of stock (0 ${item.unit}). Cannot record outward stock.';
+          } else if (isExceeded) {
+            message = 'Warning: Available stock is only $currentStr ${item.unit}. Cannot issue $qtyStr!';
+          } else {
+            message = 'Stock Impact: $currentStr - $qtyStr = $remStr ${item.unit} remaining';
+          }
+
+          return Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: isWarning
+                  ? Colors.red.withValues(alpha: 0.08)
+                  : const Color(0xFFF59E0B).withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isWarning
+                    ? Colors.red.withValues(alpha: 0.3)
+                    : const Color(0xFFF59E0B).withValues(alpha: 0.25),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isWarning ? Icons.warning_amber_rounded : PhosphorIconsRegular.chartLineDown,
+                  color: isWarning ? Colors.red : const Color(0xFFF59E0B),
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isWarning ? Colors.red : (isDark ? Colors.white : Colors.black87),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        });
+
+        // 8. Notes Widget
+        final notesWidget = CustomTextField(
+          controller: notesController,
+          label: 'Notes / Remarks',
+          hint: 'e.g. Morning green fodder feed for cattle shed',
+          prefixIcon: const Icon(PhosphorIconsRegular.note, size: 18),
+          maxLines: 2,
+        );
+
+        return Form(
+          key: formKey,
+          child: AdaptiveDialogFrame(
+            title: 'Record Outward Stock',
+            maxWidth: 620,
+            maxHeight: 820,
+            header: Padding(
+              padding: const EdgeInsets.all(20.0).copyWith(bottom: 12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Dialog Header
                   Row(
                     children: [
                       Container(
@@ -1196,8 +1637,8 @@ class FeedStockTransactionController extends GetxController {
                         icon: const Icon(Icons.close_rounded, size: 20),
                         tooltip: 'Close',
                         onPressed: () {
-                          if (Navigator.of(context, rootNavigator: true).canPop()) {
-                            Navigator.of(context, rootNavigator: true).pop();
+                          if (Navigator.of(dialogCtx, rootNavigator: true).canPop()) {
+                            Navigator.of(dialogCtx, rootNavigator: true).pop();
                           } else if (Get.isDialogOpen == true) {
                             Get.back();
                           }
@@ -1205,446 +1646,396 @@ class FeedStockTransactionController extends GetxController {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   const Divider(height: 1),
-                  const SizedBox(height: 16),
-
-                  // Scrollable Body
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // 1. Gaushala & Item Selector
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Obx(() {
-                                  return CustomDropdownSearch<GaushalaModel>(
-                                    label: 'Gaushala',
-                                    isRequired: true,
-                                    hint: 'Select Gaushala',
-                                    prefixIcon: PhosphorIconsRegular.barn,
-                                    selectedItem: selectedGaushala.value,
-                                    items: gaushalas.toList(),
-                                    itemAsString: (g) => g.gaushalaName,
-                                    compareFn: (a, b) => a.id == b.id,
-                                    enabled: canChangeGaushala,
-                                    searchable: true,
-                                    searchHint: 'Search Gaushala...',
-                                    onChanged: (g) {
-                                      selectedGaushala.value = g;
-                                      selectedItem.value = null;
-                                      selectedShed.value = null;
-                                      qtyController.clear();
-                                      enteredQty.value = 0.0;
-                                      if (g != null) {
-                                        loadFeedItems(g.id);
-                                        loadSheds(g.id);
-                                      }
-                                    },
-                                    validator: (g) => g == null ? 'Please select gaushala' : null,
-                                  );
-                                }),
-                              ),
-                              const SizedBox(width: 14),
-
-                              // Item Selector
-                              Expanded(
-                                child: Obx(() {
-                                  final items = feedItems.where((i) {
-                                    final g = selectedGaushala.value;
-                                    if (g == null) return true;
-                                    if (i.gaushalaId == null || i.gaushalaId!.isEmpty) return true;
-                                    return i.gaushalaId == g.id || i.gaushalaId == g.gaushalaName;
-                                  }).toList();
-
-                                  return CustomDropdownSearch<FeedItemModel>(
-                                    label: 'Feed Item',
-                                    isRequired: true,
-                                    hint: 'Select Feed Item',
-                                    prefixIcon: PhosphorIconsRegular.grains,
-                                    selectedItem: selectedItem.value,
-                                    items: items,
-                                    itemAsString: (item) => '${item.itemName} (${item.currentStock} ${item.unit})',
-                                    compareFn: (a, b) => a.id == b.id,
-                                    searchable: true,
-                                    searchHint: 'Search feed item...',
-                                    onChanged: (item) {
-                                      selectedItem.value = item;
-                                      if (item != null) {
-                                        if (item.currentStock <= 0) {
-                                          qtyController.clear();
-                                          enteredQty.value = 0.0;
-                                          CustomSnackbar.showWarning(
-                                            title: 'Out of Stock',
-                                            message: '${item.itemName} has 0 ${item.unit} available stock.',
-                                          );
-                                        } else if (qtyController.text.trim().isNotEmpty) {
-                                          validateAndClampQuantity(qtyController.text.trim());
-                                        }
-                                      }
-                                    },
-                                    validator: (item) => item == null ? 'Please select an item' : null,
-                                  );
-                                }),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 2. Reason & Shed Destination
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Reason dropdown
-                              Expanded(
-                                child: Obx(() {
-                                  return CustomDropdownSearch<FeedStockTransactionReason>(
-                                    label: 'Outward Reason',
-                                    isRequired: true,
-                                    hint: 'Select Reason',
-                                    prefixIcon: PhosphorIconsRegular.tag,
-                                    selectedItem: selectedReason.value,
-                                    items: FeedStockTransactionReason.outwardReasons,
-                                    itemAsString: (r) => r.label,
-                                    compareFn: (a, b) => a == b,
-                                    onChanged: (val) {
-                                      if (val != null) selectedReason.value = val;
-                                    },
-                                  );
-                                }),
-                              ),
-                              const SizedBox(width: 14),
-
-                              // Shed Dropdown
-                              Expanded(
-                                child: Obx(() {
-                                  final gId = selectedGaushala.value?.id;
-                                  final shedList = sheds.where((s) {
-                                    if (gId == null) return true;
-                                    return s.gaushalaId == gId;
-                                  }).toList();
-
-                                  final isFeeding = selectedReason.value == FeedStockTransactionReason.dailyFeeding;
-
-                                  return CustomDropdownSearch<ShedModel>(
-                                    label: isFeeding ? 'Feeding Shed' : 'Destination Shed',
-                                    isRequired: false,
-                                    hint: 'Select Shed',
-                                    prefixIcon: PhosphorIconsRegular.warehouse,
-                                    selectedItem: selectedShed.value,
-                                    items: shedList,
-                                    itemAsString: (s) => '${s.shedName} (${s.shedNumber})',
-                                    compareFn: (a, b) => a.id == b.id,
-                                    searchable: true,
-                                    searchHint: 'Search Shed...',
-                                    onChanged: (s) => selectedShed.value = s,
-                                    onClear: () => selectedShed.value = null,
-                                  );
-                                }),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 3. Quantity & Date
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Obx(() {
-                                  final item = selectedItem.value;
-                                  final unitStr = item?.unit ?? 'KG';
-                                  final maxStock = item?.currentStock ?? 0.0;
-                                  final maxStockFormatted = (maxStock % 1 == 0)
-                                      ? maxStock.toInt().toString()
-                                      : maxStock.toString();
-                                  final hasItem = item != null;
-                                  final isOutOfStock = hasItem && maxStock <= 0;
-
-                                  return CustomTextField(
-                                    controller: qtyController,
-                                    label: 'Outward Quantity ($unitStr) *',
-                                    hint: !hasItem
-                                        ? 'Select feed item first'
-                                        : isOutOfStock
-                                            ? 'Out of stock (0 $unitStr)'
-                                            : 'e.g. 300 (Max: $maxStockFormatted)',
-                                    prefixIcon: const Icon(PhosphorIconsRegular.scales, size: 18),
-                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                                    ],
-                                    enabled: hasItem && !isOutOfStock,
-                                    onChanged: validateAndClampQuantity,
-                                    validator: (val) {
-                                      if (val == null || val.trim().isEmpty) return 'Enter quantity';
-                                      final n = double.tryParse(val.trim());
-                                      if (n == null || n <= 0) return 'Must be > 0';
-                                      if (selectedItem.value != null && n > selectedItem.value!.currentStock) {
-                                        return 'Exceeds available stock ($maxStockFormatted ${selectedItem.value!.unit})';
-                                      }
-                                      return null;
-                                    },
-                                  );
-                                }),
-                              ),
-                              const SizedBox(width: 14),
-
-                              Expanded(
-                                child: Obx(() {
-                                  return _buildDateTimePickerField(
-                                    context: context,
-                                    label: 'Date & Time',
-                                    value: txDate.value,
-                                    isRequired: true,
-                                    onChanged: (newDt) => txDate.value = newDt,
-                                  );
-                                }),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-
-                          // Live Stock Impact Card
-                          Obx(() {
-                            final item = selectedItem.value;
-                            final qty = enteredQty.value;
-                            final current = item?.currentStock ?? 0.0;
-                            final remaining = current - qty;
-                            final isExceeded = item != null && qty > current;
-                            final isZeroStock = item != null && current <= 0;
-                            final isWarning = isExceeded || isZeroStock;
-
-                            final currentStr = (current % 1 == 0)
-                                ? current.toInt().toString()
-                                : current.toStringAsFixed(1);
-                            final qtyStr = (qty % 1 == 0)
-                                ? qty.toInt().toString()
-                                : qty.toStringAsFixed(1);
-                            final remVal = remaining < 0 ? 0.0 : remaining;
-                            final remStr = (remVal % 1 == 0)
-                                ? remVal.toInt().toString()
-                                : remVal.toStringAsFixed(1);
-
-                            String message;
-                            if (item == null) {
-                              message = 'Select an item to view live stock impact';
-                            } else if (isZeroStock) {
-                              message = 'Item is out of stock (0 ${item.unit}). Cannot record outward stock.';
-                            } else if (isExceeded) {
-                              message = 'Warning: Available stock is only $currentStr ${item.unit}. Cannot issue $qtyStr!';
-                            } else {
-                              message = 'Stock Impact: $currentStr - $qtyStr = $remStr ${item.unit} remaining';
-                            }
-
-                            return Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: isWarning
-                                    ? Colors.red.withValues(alpha: 0.08)
-                                    : const Color(0xFFF59E0B).withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isWarning
-                                      ? Colors.red.withValues(alpha: 0.3)
-                                      : const Color(0xFFF59E0B).withValues(alpha: 0.25),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    isWarning ? Icons.warning_amber_rounded : PhosphorIconsRegular.chartLineDown,
-                                    color: isWarning ? Colors.red : const Color(0xFFF59E0B),
-                                    size: 18,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      message,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: isWarning ? Colors.red : (isDark ? Colors.white : Colors.black87),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
-                          const SizedBox(height: 14),
-
-                          // 4. Notes
-                          CustomTextField(
-                            controller: notesController,
-                            label: 'Notes / Remarks',
-                            hint: 'e.g. Morning green fodder feed for cattle shed',
-                            prefixIcon: const Icon(PhosphorIconsRegular.note, size: 18),
-                            maxLines: 2,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Actions
-                  const SizedBox(height: 16),
-                  const Divider(height: 1),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () {
-                          if (Navigator.of(context, rootNavigator: true).canPop()) {
-                            Navigator.of(context, rootNavigator: true).pop();
-                          } else if (Get.isDialogOpen == true) {
-                            Get.back();
-                          }
-                        },
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: 12),
-                      Obx(() {
-                        return CustomButton(
-                          text: 'Record Outward Stock',
-                          icon: PhosphorIconsRegular.checkCircle,
-                          isLoading: isSubmitting.value,
-                          onPressed: isSubmitting.value
-                              ? null
-                              : () async {
-                                  if (!formKey.currentState!.validate()) return;
-                                  final gId = selectedGaushala.value?.id;
-                                  final itm = selectedItem.value;
-                                  if (gId == null) {
-                                    CustomSnackbar.showWarning(title: 'Required', message: 'Please select gaushala');
-                                    return;
-                                  }
-                                  if (itm == null) {
-                                    CustomSnackbar.showWarning(title: 'Required', message: 'Please select a feed item');
-                                    return;
-                                  }
-
-                                  final q = double.tryParse(qtyController.text.trim()) ?? 0.0;
-                                  if (q <= 0) {
-                                    CustomSnackbar.showWarning(
-                                      title: 'Invalid Quantity',
-                                      message: 'Quantity must be greater than 0',
-                                    );
-                                    return;
-                                  }
-
-                                  if (q > itm.currentStock) {
-                                    final maxStr = (itm.currentStock % 1 == 0)
-                                        ? itm.currentStock.toInt().toString()
-                                        : itm.currentStock.toString();
-                                    CustomSnackbar.showError(
-                                      title: 'Stock Limit Exceeded',
-                                      message: 'Entered quantity ($q ${itm.unit}) exceeds available stock ($maxStr ${itm.unit}).',
-                                    );
-                                    return;
-                                  }
-
-                                  isSubmitting.value = true;
-                                  try {
-                                    final req = FeedStockOutwardRequest(
-                                      gaushalaId: gId,
-                                      itemId: itm.id,
-                                      quantity: q,
-                                      unit: itm.unit,
-                                      shedId: selectedShed.value?.id,
-                                      reason: selectedReason.value.code,
-                                      transactionDate: txDate.value,
-                                      notes: notesController.text.trim(),
-                                    );
-
-                                    final tx = await _apiService.recordOutwardStock(req);
-
-                                    // 1. Calculate remaining stock accurately
-                                    final itemIndex = feedItems.indexWhere((i) => i.id == itm.id);
-                                    final newStock = (tx.stockAfter >= 0 && (tx.stockAfter != 0 || tx.isOutward))
-                                        ? tx.stockAfter
-                                        : (itm.currentStock - q);
-                                    final remaining = newStock < 0 ? 0.0 : newStock;
-
-                                    // 2. Dispose reactive worker immediately to prevent validation interference
-                                    itemWorker?.dispose();
-                                    itemWorker = null;
-
-                                    // 3. Close dialog immediately and reliably before any snackbar
-                                    if (Navigator.of(context, rootNavigator: true).canPop()) {
-                                      Navigator.of(context, rootNavigator: true).pop();
-                                    } else if (Get.isDialogOpen == true) {
-                                      Get.back();
-                                    }
-
-                                    // 4. Update in-memory item stock for instant reactivity
-                                    if (itemIndex != -1) {
-                                      final current = feedItems[itemIndex];
-                                      feedItems[itemIndex] = current.copyWith(currentStock: remaining);
-                                      feedItems.refresh();
-                                    }
-
-                                    // 5. Show success notification
-                                    CustomSnackbar.showSuccess(
-                                      title: 'Stock Outward Recorded',
-                                      message: 'Successfully issued -$q ${itm.unit} of ${itm.itemName}',
-                                    );
-
-                                    // 6. Low stock or depleted alert
-                                    if (remaining <= 0) {
-                                      Future.delayed(const Duration(milliseconds: 600), () {
-                                        CustomSnackbar.showWarning(
-                                          title: '⚠️ Stock Depleted Alert (0 ${itm.unit})',
-                                          message: 'Warning: "${itm.itemName}" is now completely OUT OF STOCK (0.0 ${itm.unit})! Restocking required.',
-                                          duration: const Duration(seconds: 5),
-                                        );
-                                      });
-                                    } else if (remaining <= itm.minStockAlert) {
-                                      Future.delayed(const Duration(milliseconds: 600), () {
-                                        final remStr = (remaining % 1 == 0) ? remaining.toInt().toString() : remaining.toStringAsFixed(1);
-                                        final minStr = (itm.minStockAlert % 1 == 0) ? itm.minStockAlert.toInt().toString() : itm.minStockAlert.toStringAsFixed(1);
-                                        CustomSnackbar.showWarning(
-                                          title: '⚠️ Low Stock Alert ($remStr ${itm.unit})',
-                                          message: '"${itm.itemName}" is running low with $remStr ${itm.unit} left (Alert threshold: $minStr ${itm.unit}). Restocking recommended.',
-                                          duration: const Duration(seconds: 5),
-                                        );
-                                      });
-                                    }
-
-                                    // 7. Refresh transactions and master lists from backend asynchronously
-                                    refreshTransactions(gaushalaId: gId);
-
-                                    // 8. Keep FeedItemController in sync if active
-                                    if (Get.isRegistered<FeedItemController>()) {
-                                      Get.find<FeedItemController>().fetchFeedItems();
-                                    }
-                                  } catch (e) {
-                                    CustomSnackbar.showError(
-                                      title: 'Failed',
-                                      message: 'Failed to record outward transaction: $e',
-                                    );
-                                  } finally {
-                                    isSubmitting.value = false;
-                                  }
-                                },
-                        );
-                      }),
-                    ],
-                  ),
                 ],
               ),
             ),
+            body: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                isMobile ? 16.0 : 20.0,
+                isMobile ? 16.0 : 16.0,
+                isMobile ? 16.0 : 20.0,
+                isMobile ? 24.0 : 20.0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 1. Gaushala & Item Selector
+                  if (isMobile) ...[
+                    gaushalaWidget,
+                    const SizedBox(height: 14),
+                    itemWidget,
+                  ] else ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: gaushalaWidget),
+                        const SizedBox(width: 14),
+                        Expanded(child: itemWidget),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+
+                  // 2. Reason & Shed Destination
+                  if (isMobile) ...[
+                    reasonWidget,
+                    const SizedBox(height: 14),
+                    shedWidget,
+                  ] else ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: reasonWidget),
+                        const SizedBox(width: 14),
+                        Expanded(child: shedWidget),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+
+                  // 3. Quantity & Date
+                  if (isMobile) ...[
+                    quantityWidget,
+                    const SizedBox(height: 14),
+                    dateTimeWidget,
+                  ] else ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: quantityWidget),
+                        const SizedBox(width: 14),
+                        Expanded(child: dateTimeWidget),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+
+                  // Live Stock Impact Card
+                  impactCardWidget,
+                  const SizedBox(height: 14),
+
+                  // 4. Notes
+                  notesWidget,
+                ],
+              ),
+            ),
+            footer: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: isMobile ? 16.0 : 20.0,
+                vertical: isMobile ? 12.0 : 14.0,
+              ),
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.surfaceDark : AppColors.cardLight,
+                border: Border(
+                  top: BorderSide(
+                    color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                    width: 1,
+                  ),
+                ),
+              ),
+              child: isMobile
+                  ? Row(
+                      children: [
+                        Expanded(
+                          flex: 1,
+                          child: CustomButton(
+                            text: 'Cancel',
+                            variant: ButtonVariant.outlined,
+                            height: 46,
+                            onPressed: () {
+                              if (Navigator.of(dialogCtx, rootNavigator: true).canPop()) {
+                                Navigator.of(dialogCtx, rootNavigator: true).pop();
+                              } else if (Get.isDialogOpen == true) {
+                                Get.back();
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: Obx(() {
+                            return CustomButton(
+                              text: 'Record Outward',
+                              icon: PhosphorIconsRegular.checkCircle,
+                              isLoading: isSubmitting.value,
+                              height: 46,
+                              onPressed: isSubmitting.value
+                                  ? null
+                                  : () async {
+                                      if (!formKey.currentState!.validate()) return;
+                                      final gId = selectedGaushala.value?.id;
+                                      final itm = selectedItem.value;
+                                      if (gId == null) {
+                                        CustomSnackbar.showWarning(title: 'Required', message: 'Please select gaushala');
+                                        return;
+                                      }
+                                      if (itm == null) {
+                                        CustomSnackbar.showWarning(title: 'Required', message: 'Please select a feed item');
+                                        return;
+                                      }
+
+                                      final q = double.tryParse(qtyController.text.trim()) ?? 0.0;
+                                      if (q <= 0) {
+                                        CustomSnackbar.showWarning(
+                                          title: 'Invalid Quantity',
+                                          message: 'Quantity must be greater than 0',
+                                        );
+                                        return;
+                                      }
+
+                                      if (q > itm.currentStock) {
+                                        final maxStr = (itm.currentStock % 1 == 0)
+                                            ? itm.currentStock.toInt().toString()
+                                            : itm.currentStock.toString();
+                                        CustomSnackbar.showError(
+                                          title: 'Stock Limit Exceeded',
+                                          message: 'Entered quantity ($q ${itm.unit}) exceeds available stock ($maxStr ${itm.unit}).',
+                                        );
+                                        return;
+                                      }
+
+                                      isSubmitting.value = true;
+                                      try {
+                                        final req = FeedStockOutwardRequest(
+                                          gaushalaId: gId,
+                                          itemId: itm.id,
+                                          quantity: q,
+                                          unit: itm.unit,
+                                          shedId: selectedShed.value?.id,
+                                          reason: selectedReason.value.code,
+                                          transactionDate: txDate.value,
+                                          notes: notesController.text.trim(),
+                                        );
+
+                                        final tx = await _apiService.recordOutwardStock(req);
+
+                                        // 1. Calculate remaining stock accurately
+                                        final itemIndex = feedItems.indexWhere((i) => i.id == itm.id);
+                                        final newStock = (tx.stockAfter >= 0 && (tx.stockAfter != 0 || tx.isOutward))
+                                            ? tx.stockAfter
+                                            : (itm.currentStock - q);
+                                        final remaining = newStock < 0 ? 0.0 : newStock;
+
+                                        // 2. Dispose reactive worker immediately to prevent validation interference
+                                        itemWorker?.dispose();
+                                        itemWorker = null;
+
+                                        // 3. Close dialog immediately and reliably before any snackbar
+                                        if (dialogCtx.mounted && Navigator.of(dialogCtx, rootNavigator: true).canPop()) {
+                                          Navigator.of(dialogCtx, rootNavigator: true).pop();
+                                        } else if (Get.isDialogOpen == true) {
+                                          Get.back();
+                                        }
+
+                                        // 4. Update in-memory item stock for instant reactivity
+                                        if (itemIndex != -1) {
+                                          final current = feedItems[itemIndex];
+                                          feedItems[itemIndex] = current.copyWith(currentStock: remaining);
+                                          feedItems.refresh();
+                                        }
+
+                                        // 5. Show success notification
+                                        CustomSnackbar.showSuccess(
+                                          title: 'Stock Outward Recorded',
+                                          message: 'Successfully issued -$q ${itm.unit} of ${itm.itemName}',
+                                        );
+
+                                        // 6. Low stock or depleted alert
+                                        if (remaining <= 0) {
+                                          Future.delayed(const Duration(milliseconds: 600), () {
+                                            CustomSnackbar.showWarning(
+                                              title: 'âš ï¸ Stock Depleted Alert (0 ${itm.unit})',
+                                              message: 'Warning: "${itm.itemName}" is now completely OUT OF STOCK (0.0 ${itm.unit})! Restocking required.',
+                                              duration: const Duration(seconds: 5),
+                                            );
+                                          });
+                                        } else if (remaining <= itm.minStockAlert) {
+                                          Future.delayed(const Duration(milliseconds: 600), () {
+                                            final remStr = (remaining % 1 == 0) ? remaining.toInt().toString() : remaining.toStringAsFixed(1);
+                                            final minStr = (itm.minStockAlert % 1 == 0) ? itm.minStockAlert.toInt().toString() : itm.minStockAlert.toStringAsFixed(1);
+                                            CustomSnackbar.showWarning(
+                                              title: 'âš ï¸ Low Stock Alert ($remStr ${itm.unit})',
+                                              message: '"${itm.itemName}" is running low with $remStr ${itm.unit} left (Alert threshold: $minStr ${itm.unit}). Restocking recommended.',
+                                              duration: const Duration(seconds: 5),
+                                            );
+                                          });
+                                        }
+
+                                        // 7. Refresh transactions and master lists from backend asynchronously
+                                        refreshTransactions(gaushalaId: gId);
+
+                                        // 8. Keep FeedItemController in sync if active
+                                        if (Get.isRegistered<FeedItemController>()) {
+                                          Get.find<FeedItemController>().fetchFeedItems();
+                                        }
+                                      } catch (e) {
+                                        CustomSnackbar.showError(
+                                          title: 'Failed',
+                                          message: 'Failed to record outward transaction: $e',
+                                        );
+                                      } finally {
+                                        isSubmitting.value = false;
+                                      }
+                                    },
+                            );
+                          }),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () {
+                            if (Navigator.of(dialogCtx, rootNavigator: true).canPop()) {
+                              Navigator.of(dialogCtx, rootNavigator: true).pop();
+                            } else if (Get.isDialogOpen == true) {
+                              Get.back();
+                            }
+                          },
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 12),
+                        Obx(() {
+                          return CustomButton(
+                            text: 'Record Outward Stock',
+                            icon: PhosphorIconsRegular.checkCircle,
+                            isLoading: isSubmitting.value,
+                            onPressed: isSubmitting.value
+                                ? null
+                                : () async {
+                                    if (!formKey.currentState!.validate()) return;
+                                    final gId = selectedGaushala.value?.id;
+                                    final itm = selectedItem.value;
+                                    if (gId == null) {
+                                      CustomSnackbar.showWarning(title: 'Required', message: 'Please select gaushala');
+                                      return;
+                                    }
+                                    if (itm == null) {
+                                      CustomSnackbar.showWarning(title: 'Required', message: 'Please select a feed item');
+                                      return;
+                                    }
+
+                                    final q = double.tryParse(qtyController.text.trim()) ?? 0.0;
+                                    if (q <= 0) {
+                                      CustomSnackbar.showWarning(
+                                        title: 'Invalid Quantity',
+                                        message: 'Quantity must be greater than 0',
+                                      );
+                                      return;
+                                    }
+
+                                    if (q > itm.currentStock) {
+                                      final maxStr = (itm.currentStock % 1 == 0)
+                                          ? itm.currentStock.toInt().toString()
+                                          : itm.currentStock.toString();
+                                      CustomSnackbar.showError(
+                                        title: 'Stock Limit Exceeded',
+                                        message: 'Entered quantity ($q ${itm.unit}) exceeds available stock ($maxStr ${itm.unit}).',
+                                      );
+                                      return;
+                                    }
+
+                                    isSubmitting.value = true;
+                                    try {
+                                      final req = FeedStockOutwardRequest(
+                                        gaushalaId: gId,
+                                        itemId: itm.id,
+                                        quantity: q,
+                                        unit: itm.unit,
+                                        shedId: selectedShed.value?.id,
+                                        reason: selectedReason.value.code,
+                                        transactionDate: txDate.value,
+                                        notes: notesController.text.trim(),
+                                      );
+
+                                      final tx = await _apiService.recordOutwardStock(req);
+
+                                      // 1. Calculate remaining stock accurately
+                                      final itemIndex = feedItems.indexWhere((i) => i.id == itm.id);
+                                      final newStock = (tx.stockAfter >= 0 && (tx.stockAfter != 0 || tx.isOutward))
+                                          ? tx.stockAfter
+                                          : (itm.currentStock - q);
+                                      final remaining = newStock < 0 ? 0.0 : newStock;
+
+                                      // 2. Dispose reactive worker immediately to prevent validation interference
+                                      itemWorker?.dispose();
+                                      itemWorker = null;
+
+                                      // 3. Close dialog immediately and reliably before any snackbar
+                                      if (dialogCtx.mounted && Navigator.of(dialogCtx, rootNavigator: true).canPop()) {
+                                        Navigator.of(dialogCtx, rootNavigator: true).pop();
+                                      } else if (Get.isDialogOpen == true) {
+                                        Get.back();
+                                      }
+
+                                      // 4. Update in-memory item stock for instant reactivity
+                                      if (itemIndex != -1) {
+                                        final current = feedItems[itemIndex];
+                                        feedItems[itemIndex] = current.copyWith(currentStock: remaining);
+                                        feedItems.refresh();
+                                      }
+
+                                      // 5. Show success notification
+                                      CustomSnackbar.showSuccess(
+                                        title: 'Stock Outward Recorded',
+                                        message: 'Successfully issued -$q ${itm.unit} of ${itm.itemName}',
+                                      );
+
+                                      // 6. Low stock or depleted alert
+                                      if (remaining <= 0) {
+                                        Future.delayed(const Duration(milliseconds: 600), () {
+                                          CustomSnackbar.showWarning(
+                                            title: 'âš ï¸ Stock Depleted Alert (0 ${itm.unit})',
+                                            message: 'Warning: "${itm.itemName}" is now completely OUT OF STOCK (0.0 ${itm.unit})! Restocking required.',
+                                            duration: const Duration(seconds: 5),
+                                          );
+                                        });
+                                      } else if (remaining <= itm.minStockAlert) {
+                                        Future.delayed(const Duration(milliseconds: 600), () {
+                                          final remStr = (remaining % 1 == 0) ? remaining.toInt().toString() : remaining.toStringAsFixed(1);
+                                          final minStr = (itm.minStockAlert % 1 == 0) ? itm.minStockAlert.toInt().toString() : itm.minStockAlert.toStringAsFixed(1);
+                                          CustomSnackbar.showWarning(
+                                            title: 'âš ï¸ Low Stock Alert ($remStr ${itm.unit})',
+                                            message: '"${itm.itemName}" is running low with $remStr ${itm.unit} left (Alert threshold: $minStr ${itm.unit}). Restocking recommended.',
+                                            duration: const Duration(seconds: 5),
+                                          );
+                                        });
+                                      }
+
+                                      // 7. Refresh transactions and master lists from backend asynchronously
+                                      refreshTransactions(gaushalaId: gId);
+
+                                      // 8. Keep FeedItemController in sync if active
+                                      if (Get.isRegistered<FeedItemController>()) {
+                                        Get.find<FeedItemController>().fetchFeedItems();
+                                      }
+                                    } catch (e) {
+                                      CustomSnackbar.showError(
+                                        title: 'Failed',
+                                        message: 'Failed to record outward transaction: $e',
+                                      );
+                                    } finally {
+                                      isSubmitting.value = false;
+                                    }
+                                  },
+                          );
+                        }),
+                      ],
+                    ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     ).whenComplete(() {
       itemWorker?.dispose();
       itemWorker = null;
@@ -1657,76 +2048,73 @@ class FeedStockTransactionController extends GetxController {
   void openTransactionDetailsDialog(BuildContext context, FeedStockTransactionModel tx) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    Get.dialog(
-      Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        backgroundColor: isDark ? AppColors.surfaceDark : AppColors.cardLight,
-        elevation: 12,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 540, maxHeight: 720),
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Header
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: tx.isInward
-                            ? const Color(0xFF10B981).withValues(alpha: 0.12)
-                            : const Color(0xFFF59E0B).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        tx.isInward ? PhosphorIconsRegular.arrowDownLeft : PhosphorIconsRegular.arrowUpRight,
-                        color: tx.isInward ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
-                        size: 24,
-                      ),
+    showAppAdaptiveDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogCtx) => AdaptiveDialogFrame(
+        title: tx.isInward ? 'Inward Stock Receipt' : 'Outward Stock Voucher',
+        maxWidth: 540,
+        maxHeight: 720,
+        header: Padding(
+          padding: const EdgeInsets.all(20.0).copyWith(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: tx.isInward
+                          ? const Color(0xFF10B981).withValues(alpha: 0.12)
+                          : const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tx.isInward ? 'Inward Stock Receipt' : 'Outward Stock Voucher',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
-                            ),
+                    child: Icon(
+                      tx.isInward ? PhosphorIconsRegular.arrowDownLeft : PhosphorIconsRegular.arrowUpRight,
+                      color: tx.isInward ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tx.isInward ? 'Inward Stock Receipt' : 'Outward Stock Voucher',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Voucher ID: ${tx.id}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontFamily: 'monospace',
-                              color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
-                            ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Voucher ID: ${tx.id}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontFamily: 'monospace',
+                            color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                      tooltip: 'Close',
-                      onPressed: () => Get.back(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                const Divider(height: 1),
-                const SizedBox(height: 16),
-
-                // Body details
-                Expanded(
-                  child: SingleChildScrollView(
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 1),
+            ],
+          ),
+        ),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8.0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -1747,23 +2135,26 @@ class FeedStockTransactionController extends GetxController {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    tx.itemName,
-                                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Code: ${tx.itemCode.isNotEmpty ? tx.itemCode : 'N/A'} • ${tx.categoryEnum.label}',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tx.itemName,
+                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Code: ${tx.itemCode.isNotEmpty ? tx.itemCode : 'N/A'} â€¢ ${tx.categoryEnum.label}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
+                              const SizedBox(width: 10),
                               Text(
                                 '${tx.isInward ? '+' : '-'}${tx.quantity.toStringAsFixed(1)} ${tx.unit}',
                                 style: TextStyle(
@@ -1796,9 +2187,9 @@ class FeedStockTransactionController extends GetxController {
                             isDark,
                           ),
                         if (tx.ratePerUnit > 0)
-                          _buildDetailRow('Rate per Unit', '₹${tx.ratePerUnit.toStringAsFixed(2)} / ${tx.unit}', isDark),
+                          _buildDetailRow('Rate per Unit', 'â‚¹${tx.ratePerUnit.toStringAsFixed(2)} / ${tx.unit}', isDark),
                         if (tx.totalAmount > 0)
-                          _buildDetailRow('Total Cost', '₹${NumberFormat('#,##,###.##').format(tx.totalAmount)}', isDark),
+                          _buildDetailRow('Total Cost', 'â‚¹${NumberFormat('#,##,###.##').format(tx.totalAmount)}', isDark),
                         if (tx.supplierOrDonorName.isNotEmpty)
                           _buildDetailRow('Supplier / Donor', tx.supplierOrDonorName, isDark),
                         if (tx.billOrReceiptNo.isNotEmpty)
@@ -1890,28 +2281,24 @@ class FeedStockTransactionController extends GetxController {
                         ],
                       ],
                     ),
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-                const Divider(height: 1),
-                const SizedBox(height: 14),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: OutlinedButton(
-                    onPressed: () => Get.back(),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    child: const Text('Close'),
-                  ),
-                ),
-              ],
+          ),
+          footer: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 14.0),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.surfaceDark : AppColors.cardLight,
+              border: Border(top: BorderSide(color: isDark ? AppColors.borderDark : AppColors.borderLight, width: 1)),
+            ),
+            alignment: Alignment.centerRight,
+            child: OutlinedButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: const Text('Close'),
             ),
           ),
         ),
-      ),
     );
   }
 

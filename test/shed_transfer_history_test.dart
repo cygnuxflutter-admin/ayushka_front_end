@@ -145,8 +145,8 @@ void main() {
       expect(record.cow?.isFemale, true);
       expect(record.fromShed?.shedName, 'Shed01');
       expect(record.fromShed?.shedNumber, 'SH-01');
-      expect(record.fromShed?.display, 'Shed01 (SH-01)');
-      expect(record.toShed?.display, 'Shed01 (SH-01)');
+      expect(record.fromShed?.display, 'SH-01');
+      expect(record.toShed?.display, 'SH-01');
       expect(record.gaushala?.gaushalaName, 'ayushka_surat');
       expect(record.transferredBy?.name, 'Ayushka Admin');
       expect(record.transferredBy?.emailId, 'ayushka@yopmail.com');
@@ -211,8 +211,8 @@ void main() {
       expect(data.cow?.calfName, 'Gomti');
       expect(data.cow?.displayName, 'Tag-320 (Gomti)');
       expect(data.records.length, 1);
-      expect(data.records.first.fromShed?.display, 'Shed01 (SH-01)');
-      expect(data.records.first.toShed?.display, 'Shed02 (SH-02)');
+      expect(data.records.first.fromShed?.display, 'SH-01');
+      expect(data.records.first.toShed?.display, 'SH-02');
       expect(data.records.first.reason, 'Moved to milking shed');
     });
   });
@@ -331,7 +331,12 @@ void main() {
     });
 
     testWidgets('Renders ShedTransferHistoryDialog with table scrollbars without ScrollPosition assertion error', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
 
       await tester.pumpWidget(
         const GetMaterialApp(
@@ -355,6 +360,40 @@ void main() {
       expect(find.text('Moved to milking shed'), findsOneWidget);
 
       // Verify no Scrollbar / ScrollPosition exceptions during frame draw
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Renders ShedTransferHistoryDialog with mobile card list layout on mobile screens', (tester) async {
+      tester.view.physicalSize = const Size(380, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        const GetMaterialApp(
+          home: Scaffold(
+            body: ShedTransferHistoryDialog(
+              gaushalaId: 'gaushala_1',
+              gaushalaName: 'Ayushka Gaushala',
+            ),
+          ),
+        ),
+      );
+
+      // Pump to allow API response and setState to rebuild
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Verify mobile elements rendered
+      expect(find.text('Transfer Logs'), findsOneWidget);
+      expect(find.text('TAG-101'), findsOneWidget);
+      expect(find.text('FROM SHED'), findsOneWidget);
+      expect(find.text('TO SHED'), findsOneWidget);
+      expect(find.text('Moved to milking shed'), findsOneWidget);
+      expect(find.text('By: '), findsOneWidget);
+
       expect(tester.takeException(), isNull);
     });
   });

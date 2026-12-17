@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../core/values/app_colors.dart';
+import '../../../routes/app_routes.dart';
 import '../notification_controller.dart';
 import 'notification_drawer.dart';
 
@@ -23,10 +24,10 @@ class NotificationBellWidget extends StatelessWidget {
         : Get.put(NotificationController(), permanent: true);
 
     return Obx(() {
-      final unread = controller.unreadCount.value;
+      final unread = controller.totalUnreadCount;
 
       return Tooltip(
-        message: unread > 0 ? '$unread unread alerts' : 'Notifications',
+        message: unread > 0 ? '$unread unread notifications' : 'Notifications',
         child: Stack(
           alignment: Alignment.center,
           clipBehavior: Clip.none,
@@ -41,7 +42,14 @@ class NotificationBellWidget extends StatelessWidget {
                     : (iconColor ?? (Theme.of(context).brightness == Brightness.dark ? Colors.white70 : Colors.black87)),
                 size: 21,
               ),
-              onPressed: () => NotificationDrawer.show(context),
+              onPressed: () {
+                final bool isDesktop = MediaQuery.of(context).size.width >= 700;
+                if (isDesktop) {
+                  NotificationDrawer.show(context);
+                } else {
+                  Get.toNamed(AppRoutes.notifications);
+                }
+              },
             ),
             if (unread > 0)
               Positioned(

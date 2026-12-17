@@ -24,7 +24,7 @@ class MobileDrawer extends StatelessWidget {
     required this.onLogout,
   });
 
-  void _showGaushalaPicker(BuildContext context) {
+  static void showGaushalaPicker(BuildContext context) {
     if (!Get.isRegistered<GaushalaSessionService>()) return;
     final gaushalaService = Get.find<GaushalaSessionService>();
     if (!gaushalaService.canChangeGaushala) return;
@@ -370,7 +370,7 @@ class MobileDrawer extends StatelessWidget {
                             ),
                             if (canChange)
                               InkWell(
-                                onTap: () => _showGaushalaPicker(context),
+                                onTap: () => showGaushalaPicker(context),
                                 borderRadius: BorderRadius.circular(6),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -492,6 +492,22 @@ class MobileDrawer extends StatelessWidget {
                           Get.back();
                           if (currentRoute != AppRoutes.cows) {
                             Get.offNamed(AppRoutes.cows);
+                          }
+                        },
+                      ),
+                    if (isModVisible(PermissionModules.shed) &&
+                        hasAnyAccess(PermissionModules.shed, [
+                          PermissionSubModules.shedList,
+                          PermissionSubModules.shedTransfer,
+                        ]))
+                      _DrawerItem(
+                        icon: PhosphorIconsRegular.warehouse,
+                        label: 'Shed Cattle',
+                        isSelected: currentRoute == AppRoutes.shedCows || currentRoute == AppRoutes.shedCowList,
+                        onTap: () {
+                          Get.back();
+                          if (currentRoute != AppRoutes.shedCows) {
+                            Get.offNamed(AppRoutes.shedCows);
                           }
                         },
                       ),

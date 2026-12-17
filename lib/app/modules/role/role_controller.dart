@@ -13,6 +13,7 @@ import '../../data/services/permission_service.dart';
 import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'views/add_role_screen.dart';
 import 'views/edit_role_screen.dart';
 
 /// Controller managing Role Master state, operations, and navigation.
@@ -254,6 +255,12 @@ class RoleController extends GetxController {
       CustomSnackbar.showWarning(
         title: 'Access Denied',
         message: 'You do not have permission to add roles.',
+      );
+      return;
+    }
+    if (ResponsiveLayout.isMobile(context)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AddRoleScreen()),
       );
       return;
     }

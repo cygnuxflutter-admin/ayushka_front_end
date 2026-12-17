@@ -15,9 +15,11 @@ import '../../core/widgets/header_user_profile_badge.dart';
 import '../../core/widgets/mobile_list_bottom_loader.dart';
 import '../../core/widgets/notification_bell_widget.dart';
 import '../../data/models/cow_mating_model.dart';
+import '../../data/models/cow_model.dart';
 import '../../routes/app_routes.dart';
 import '../dashboard/widgets/mobile_drawer.dart';
 import '../dashboard/widgets/web_sidebar.dart';
+import '../treatment/dialogs/add_treatment_dialog.dart';
 import 'dialogs/add_mating_dialog.dart';
 import 'dialogs/edit_mating_dialog.dart';
 import 'dialogs/mating_details_dialog.dart';
@@ -154,20 +156,8 @@ class MatingScreen extends GetView<MatingController> {
             slivers: [
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildMobileHeaderActions(context),
-                      const SizedBox(height: 14),
-                      _buildKpiSummaryCards(context, isCompact: true),
-                      const SizedBox(height: 14),
-                      _buildAlertCalloutBanner(context),
-                      const SizedBox(height: 14),
-                      _buildMobileFilterBar(context),
-                      const SizedBox(height: 14),
-                    ],
-                  ),
+                  padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 14.0),
+                  child: _buildMobileFilterBar(context),
                 ),
               ),
               _buildMobileMatingList(context),
@@ -248,10 +238,20 @@ class MatingScreen extends GetView<MatingController> {
 
   PreferredSizeWidget _buildMobileAppBar(BuildContext context) {
     return AppBar(
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back_rounded),
+        tooltip: 'Back',
+        onPressed: () {
+          if (Navigator.of(context).canPop()) {
+            Navigator.of(context).pop();
+          } else {
+            Get.offAllNamed(AppRoutes.dashboard);
+          }
+        },
+      ),
       title: const Text('Mating & Breeding', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
       centerTitle: false,
       actions: [
-        const NotificationBellWidget(),
         Obx(() {
           final isBusy = controller.isRefreshing.value || controller.isLoading.value;
           return IconButton(
@@ -265,10 +265,6 @@ class MatingScreen extends GetView<MatingController> {
         const SizedBox(width: 8),
       ],
     );
-  }
-
-  Widget _buildMobileHeaderActions(BuildContext context) {
-    return const GlobalGaushalaSelector();
   }
 
   // ---------------------------------------------------------------------------
@@ -345,9 +341,9 @@ class MatingScreen extends GetView<MatingController> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Obx(() {
-      final pendingPDCount = controller.pendingPDAlerts.length;
+      final pendingPDCount = controller.allPendingPDsCount;
       final pregnantCount = controller.matings.where((m) => m.status == MatingStatus.pregnant).length;
-      final repeatBreeders = controller.repeatBreederAlerts.length;
+      final repeatBreeders = controller.allRepeatBreedersCount;
       final calvedCount = controller.matings.where((m) => m.status == MatingStatus.calved).length;
 
       final pendingTile = _HoverableMetricTile(
@@ -417,42 +413,24 @@ class MatingScreen extends GetView<MatingController> {
       );
 
       if (isCompact) {
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final isVeryNarrow = constraints.maxWidth < 420;
-            if (isVeryNarrow) {
-              return Column(
-                children: [
-                  pendingTile,
-                  const SizedBox(height: 8),
-                  pregnantTile,
-                  const SizedBox(height: 8),
-                  repeatTile,
-                  const SizedBox(height: 8),
-                  calvedTile,
-                ],
-              );
-            }
-            return Column(
+        return Column(
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(child: pendingTile),
-                    const SizedBox(width: 8),
-                    Expanded(child: pregnantTile),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(child: repeatTile),
-                    const SizedBox(width: 8),
-                    Expanded(child: calvedTile),
-                  ],
-                ),
+                Expanded(child: pendingTile),
+                const SizedBox(width: 8),
+                Expanded(child: pregnantTile),
               ],
-            );
-          },
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: repeatTile),
+                const SizedBox(width: 8),
+                Expanded(child: calvedTile),
+              ],
+            ),
+          ],
         );
       }
 
@@ -502,8 +480,8 @@ class MatingScreen extends GetView<MatingController> {
   // ---------------------------------------------------------------------------
   Widget _buildAlertCalloutBanner(BuildContext context) {
     return Obx(() {
-      final repeatBreeders = controller.repeatBreederAlerts.length;
-      final pendingPDs = controller.pendingPDAlerts.length;
+      final repeatBreeders = controller.allRepeatBreedersCount;
+      final pendingPDs = controller.allPendingPDsCount;
 
       if (repeatBreeders == 0 && pendingPDs == 0) return const SizedBox.shrink();
 
@@ -902,25 +880,35 @@ class MatingScreen extends GetView<MatingController> {
               }),
 
               // Repeat Breeder Alert Toggle
-              Obx(
-                () => FilterChip(
+              Obx(() {
+                final isDark = Theme.of(context).brightness == Brightness.dark;
+                final isSelected = controller.isRepeatBreederFilter.value;
+                return FilterChip(
                   avatar: Icon(
                     PhosphorIconsRegular.warningOctagon,
                     size: 16,
-                    color: controller.isRepeatBreederFilter.value ? Colors.white : Colors.red,
+                    color: isSelected ? Colors.white : Colors.red,
                   ),
                   label: const Text('Repeat Breeders (3+)'),
-                  selected: controller.isRepeatBreederFilter.value,
+                  selected: isSelected,
                   selectedColor: Colors.red.shade700,
                   checkmarkColor: Colors.white,
                   labelStyle: TextStyle(
-                    color: controller.isRepeatBreederFilter.value ? Colors.white : null,
+                    color: isSelected
+                        ? Colors.white
+                        : (isDark ? Colors.red.shade300 : Colors.red.shade700),
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
+                  side: BorderSide(
+                    color: isSelected
+                        ? Colors.transparent
+                        : (isDark ? Colors.red.shade900 : Colors.red.shade200),
+                  ),
+                  backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
                   onSelected: (_) => controller.toggleRepeatBreederFilter(),
-                ),
-              ),
+                );
+              }),
 
               // Reset Filters Button
               Obx(() {
@@ -1155,24 +1143,35 @@ class MatingScreen extends GetView<MatingController> {
               }),
             ),
             const SizedBox(width: 8),
-            Obx(
-              () => FilterChip(
+            Obx(() {
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              final isSelected = controller.isRepeatBreederFilter.value;
+              return FilterChip(
                 avatar: Icon(
                   PhosphorIconsRegular.warningOctagon,
                   size: 14,
-                  color: controller.isRepeatBreederFilter.value ? Colors.white : Colors.red,
+                  color: isSelected ? Colors.white : Colors.red,
                 ),
                 label: const Text('Repeat', style: TextStyle(fontSize: 12)),
-                selected: controller.isRepeatBreederFilter.value,
+                selected: isSelected,
                 selectedColor: Colors.red.shade700,
                 checkmarkColor: Colors.white,
                 labelStyle: TextStyle(
-                  color: controller.isRepeatBreederFilter.value ? Colors.white : null,
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark ? Colors.red.shade300 : Colors.red.shade700),
                   fontWeight: FontWeight.w600,
+                  fontSize: 12,
                 ),
+                side: BorderSide(
+                  color: isSelected
+                      ? Colors.transparent
+                      : (isDark ? Colors.red.shade900 : Colors.red.shade200),
+                ),
+                backgroundColor: isDark ? AppColors.surfaceDark : Colors.white,
                 onSelected: (_) => controller.toggleRepeatBreederFilter(),
-              ),
-            ),
+              );
+            }),
             Obx(() {
               final hasActive = controller.searchQuery.value.isNotEmpty ||
                   controller.statusFilter.value != 'ALL' ||
@@ -1600,6 +1599,32 @@ class _HoverableMatingTableRowState extends State<_HoverableMatingTableRow> {
                             onTap: widget.onRecordCalving,
                           ),
                         ],
+                        if (mating.isHighAlert || mating.attemptCount >= 3) ...[
+                          const SizedBox(width: 4),
+                          MatingScreen._buildRowActionIcon(
+                            tooltip: 'Auto-Admit to Treatment (Repeat Breeder: Attempt #${mating.attemptCount})',
+                            icon: PhosphorIconsRegular.firstAid,
+                            color: Colors.red.shade600,
+                            hoverColor: Colors.red.shade700,
+                            onTap: () {
+                              AddTreatmentDialog.show(
+                                context,
+                                preselectedCow: CowModel(
+                                  id: mating.cowId,
+                                  tagId: mating.cowTagId,
+                                  calfName: mating.cowCalfName,
+                                ),
+                                initialDisease: 'Repeat Breeder / Bovine Infertility',
+                                initialSymptoms: const [
+                                  'Failed conception after 3 consecutive matings',
+                                  'Repeat estrus cycle',
+                                ],
+                                initialDoctorName: mating.inseminatorName,
+                                initialDiagnosisNotes: 'Cow ${mating.cowTagId} has failed ${mating.attemptCount} mating services. Auto-admitted from Breeding module for reproductive examination and infertility treatment protocol.',
+                              );
+                            },
+                          ),
+                        ],
                         if (widget.canEdit) ...[
                           const SizedBox(width: 4),
                           MatingScreen._buildRowActionIcon(
@@ -1785,6 +1810,35 @@ class _HoverableMatingMobileCardState extends State<_HoverableMatingMobileCard> 
                       child: const Text('Calving', style: TextStyle(fontSize: 12)),
                     ),
                   ],
+                  if (mating.isHighAlert || mating.attemptCount >= 3) ...[
+                    const SizedBox(width: 6),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red.shade700,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      ),
+                      onPressed: () {
+                        AddTreatmentDialog.show(
+                          context,
+                          preselectedCow: CowModel(
+                            id: mating.cowId,
+                            tagId: mating.cowTagId,
+                            calfName: mating.cowCalfName,
+                          ),
+                          initialDisease: 'Repeat Breeder / Bovine Infertility',
+                          initialSymptoms: const [
+                            'Failed conception after 3 consecutive matings',
+                            'Repeat estrus cycle',
+                          ],
+                          initialDoctorName: mating.inseminatorName,
+                          initialDiagnosisNotes: 'Cow ${mating.cowTagId} has failed ${mating.attemptCount} mating services. Auto-admitted from Breeding module for reproductive examination and infertility treatment protocol.',
+                        );
+                      },
+                      icon: const Icon(PhosphorIconsRegular.firstAid, size: 14),
+                      label: const Text('Auto-Admit', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
                 ],
               ),
             ],
@@ -1845,7 +1899,7 @@ class _HoverableMetricTileState extends State<_HoverableMetricTile> {
           transform: Matrix4.translationValues(0, _isHovered ? -4 : 0, 0),
           padding: EdgeInsets.symmetric(
             horizontal: widget.isCompact ? 10 : 18,
-            vertical: widget.isCompact ? 10 : 16,
+            vertical: widget.isCompact ? 8 : 16,
           ),
           decoration: BoxDecoration(
             color: isDark
@@ -1891,7 +1945,7 @@ class _HoverableMetricTileState extends State<_HoverableMetricTile> {
               AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 curve: Curves.easeOutCubic,
-                padding: EdgeInsets.all(widget.isCompact ? 8 : 12),
+                padding: EdgeInsets.all(widget.isCompact ? 7 : 12),
                 decoration: BoxDecoration(
                   color: effectiveColor.withValues(alpha: _isHovered || widget.isSelected ? 0.22 : 0.12),
                   borderRadius: BorderRadius.circular(10),
@@ -1899,7 +1953,7 @@ class _HoverableMetricTileState extends State<_HoverableMetricTile> {
                 child: Icon(
                   widget.icon,
                   color: effectiveColor,
-                  size: widget.isCompact ? 18 : 22,
+                  size: widget.isCompact ? 17 : 22,
                 ),
               ),
               SizedBox(width: widget.isCompact ? 8 : 14),
@@ -1929,7 +1983,7 @@ class _HoverableMetricTileState extends State<_HoverableMetricTile> {
                         color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
                       ),
                     ),
-                    if (widget.subtitle != null) ...[
+                    if (!widget.isCompact && widget.subtitle != null) ...[
                       const SizedBox(height: 2),
                       Text(
                         widget.subtitle!,

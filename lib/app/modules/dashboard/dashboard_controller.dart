@@ -533,9 +533,10 @@ class DashboardController extends GetxController {
       isLoading.value = true;
       final gId = _currentGaushalaId;
       final res = await _apiService.getCows(gaushalaId: gId);
-      registeredCattleCount.value = res.total;
-      femaleCattleCount.value = res.femaleCount;
-      maleCattleCount.value = res.maleCount;
+      final liveCows = res.allCows.where((c) => !c.isDelete && !c.isDeleted && !c.isDead && !c.isDied).toList();
+      registeredCattleCount.value = liveCows.length;
+      femaleCattleCount.value = liveCows.where((c) => c.isFemale).length;
+      maleCattleCount.value = liveCows.where((c) => !c.isFemale).length;
       isCattleLoaded.value = true;
 
       final activeUnassigned = res.allCows.where((c) =>

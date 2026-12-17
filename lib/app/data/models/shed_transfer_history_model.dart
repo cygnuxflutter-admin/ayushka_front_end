@@ -244,17 +244,22 @@ class TransferShedSummary {
 
   factory TransferShedSummary.fromJson(Map<String, dynamic> json) {
     return TransferShedSummary(
-      id: json['_id']?.toString() ?? json['id']?.toString() ?? '',
-      shedName: json['shedName']?.toString() ?? json['name']?.toString() ?? 'Unnamed Shed',
-      shedNumber: json['shedNumber']?.toString() ?? json['number']?.toString() ?? '',
+      id: (json['_id'] ?? json['id'] ?? json['shedId'] ?? json['shed_id'])?.toString() ?? '',
+      shedName: (json['shedName'] ?? json['shed_name'] ?? json['name'])?.toString() ?? 'Unnamed Shed',
+      shedNumber: ((json['shedNumber'] ?? json['shed_number'] ?? json['number'] ?? json['code'])?.toString() ?? '').toUpperCase(),
     );
   }
 
+  /// Returns the Shed ID for display: prefers shedNumber (shed code/number ID), falls back to system ID, then shedName.
+  /// Strictly avoids showing shed name in views when an ID or code is available.
   String get display {
-    if (shedNumber.isNotEmpty) {
-      return '$shedName ($shedNumber)';
-    }
-    return shedName;
+    final cleanNumber = shedNumber.trim();
+    if (cleanNumber.isNotEmpty) return cleanNumber;
+
+    final cleanId = id.trim();
+    if (cleanId.isNotEmpty) return cleanId;
+
+    return shedName.trim();
   }
 }
 

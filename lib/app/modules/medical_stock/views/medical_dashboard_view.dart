@@ -58,7 +58,7 @@ class MedicalDashboardView extends StatelessWidget {
       delay: const Duration(milliseconds: 30),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isMobile = constraints.maxWidth < 720;
+          final isMobile = constraints.maxWidth < 950;
 
           final titleWidget = Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,7 +153,7 @@ class MedicalDashboardView extends StatelessWidget {
                     children: [
                       Expanded(child: titleWidget),
                       const SizedBox(width: 16),
-                      actionButtons,
+                      Flexible(child: actionButtons),
                     ],
                   ),
           );

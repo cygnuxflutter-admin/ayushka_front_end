@@ -10,6 +10,7 @@ import '../../core/widgets/header_user_profile_badge.dart';
 import '../dashboard/widgets/mobile_drawer.dart';
 import '../dashboard/widgets/web_sidebar.dart';
 import '../notification/widgets/notification_bell_widget.dart';
+import '../../routes/app_routes.dart';
 import 'medical_stock_controller.dart';
 import 'views/batches_tracker_view.dart';
 import 'views/medical_dashboard_view.dart';
@@ -128,16 +129,68 @@ class MedicalStockScreen extends GetView<MedicalStockController> {
   }
 
   // -------------------------------------------------------------
-  // MOBILE SCAFFOLD
+  // MOBILE SCAFFOLD (Stock In/Out List Only with Date Filter & FABs)
   // -------------------------------------------------------------
   Widget _buildMobileScaffold(BuildContext context) {
+    if (controller.selectedTab.value != 5 &&
+        controller.selectedTab.value != 2 &&
+        controller.selectedTab.value != 3) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (controller.selectedTab.value != 5 &&
+            controller.selectedTab.value != 2 &&
+            controller.selectedTab.value != 3) {
+          controller.selectedTab.value = 5;
+        }
+      });
+    }
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Medical Stock'),
+        leading: Obx(() {
+          final isSubView = controller.selectedTab.value == 2 || controller.selectedTab.value == 3;
+          return IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: isSubView ? 'Back to List' : 'Back',
+            onPressed: () {
+              if (isSubView) {
+                controller.switchTab(5); // Go back to Stock In/Out List
+              } else if (Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+              } else {
+                Get.offAllNamed(AppRoutes.dashboard);
+              }
+            },
+          );
+        }),
+        title: Obx(() {
+          if (controller.selectedTab.value == 2) return const Text('Stock Inward (+)');
+          if (controller.selectedTab.value == 3) return const Text('Stock Outward (-)');
+          return const Text('Stock In/Out');
+        }),
         actions: [
-          const NotificationBellWidget(),
+          Obx(() {
+            final activeTab = controller.selectedTab.value;
+            final isListView = activeTab != 2 && activeTab != 3;
+            if (!isListView) return const SizedBox.shrink();
+
+            final hasDateFilter = controller.ledgerStartDate.value != null || controller.ledgerEndDate.value != null;
+            return IconButton(
+              icon: Badge(
+                isLabelVisible: hasDateFilter,
+                backgroundColor: AppColors.primary,
+                smallSize: 8,
+                child: Icon(
+                  hasDateFilter ? PhosphorIconsFill.funnel : PhosphorIconsRegular.funnel,
+                  color: hasDateFilter ? AppColors.primary : null,
+                ),
+              ),
+              tooltip: 'Date Filter',
+              onPressed: () => showDateFilterBottomSheet(context, controller),
+            );
+          }),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Refresh',
             onPressed: controller.refreshAllData,
           ),
         ],
@@ -148,15 +201,64 @@ class MedicalStockScreen extends GetView<MedicalStockController> {
           onLogout: controller.logout,
         ),
       ),
-      body: Column(
-        children: [
-          _buildModuleTabBar(context, isCompact: true),
-          Expanded(
-            child: _buildTabBody(),
-          ),
-        ],
+      floatingActionButton: Obx(() {
+        final activeTab = controller.selectedTab.value;
+        final isListView = activeTab == 5 || (activeTab != 2 && activeTab != 3);
+        if (!isListView) return const SizedBox.shrink();
+        if (!controller.canAddTransaction) return const SizedBox.shrink();
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FloatingActionButton.small(
+              heroTag: 'med_fab_inward',
+              backgroundColor: const Color(0xFF10B981),
+              tooltip: 'Stock Inward (+)',
+              onPressed: () => controller.switchTab(2),
+              child: const Icon(PhosphorIconsRegular.arrowDownLeft, color: Colors.white),
+            ),
+            const SizedBox(height: 10),
+            FloatingActionButton(
+              heroTag: 'med_fab_outward',
+              backgroundColor: const Color(0xFFF59E0B),
+              tooltip: 'Stock Outward (-)',
+              onPressed: () => controller.switchTab(3),
+              child: const Icon(PhosphorIconsRegular.arrowUpRight, color: Colors.white),
+            ),
+          ],
+        );
+      }),
+      body: SafeArea(
+        child: _buildMobileTabBody(),
       ),
     );
+  }
+
+  Widget _buildMobileTabBody() {
+    return Obx(() {
+      if (controller.isLoading.value) {
+        return const Center(child: CustomBrandedSpinner(message: 'Loading Veterinary Stock System...'));
+      }
+
+      final activeTab = controller.selectedTab.value;
+      int stackIndex = 0;
+      if (activeTab == 2) {
+        stackIndex = 1;
+      } else if (activeTab == 3) {
+        stackIndex = 2;
+      } else {
+        stackIndex = 0; // Default: 5 (StockLedgerView)
+      }
+
+      return IndexedStack(
+        index: stackIndex,
+        children: const [
+          StockLedgerView(),
+          StockInwardView(),
+          StockOutwardView(),
+        ],
+      );
+    });
   }
 
   // -------------------------------------------------------------

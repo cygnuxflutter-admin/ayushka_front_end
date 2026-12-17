@@ -17,6 +17,9 @@ class CustomButton extends StatefulWidget {
   final EdgeInsetsGeometry? padding;
   final Color? backgroundColor;
   final Color? textColor;
+  final double? fontSize;
+  final double? iconSize;
+  final double? iconSpacing;
 
   const CustomButton({
     super.key,
@@ -31,6 +34,9 @@ class CustomButton extends StatefulWidget {
     this.padding,
     this.backgroundColor,
     this.textColor,
+    this.fontSize,
+    this.iconSize,
+    this.iconSpacing,
   });
 
   @override
@@ -145,19 +151,23 @@ class _CustomButtonState extends State<CustomButton> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           if (widget.icon != null) ...[
-                            Icon(widget.icon, size: 18, color: foregroundColor),
-                            const SizedBox(width: 8),
+                            Icon(widget.icon, size: widget.iconSize ?? 18, color: foregroundColor),
+                            SizedBox(width: widget.iconSpacing ?? 8),
                           ],
                           Flexible(
-                            child: Text(
-                              widget.text,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: foregroundColor,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.3,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.center,
+                              child: Text(
+                                widget.text,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: foregroundColor,
+                                  fontSize: widget.fontSize ?? 14,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.3,
+                                ),
                               ),
                             ),
                           ),

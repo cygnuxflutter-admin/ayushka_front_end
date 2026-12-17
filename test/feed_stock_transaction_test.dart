@@ -4,7 +4,7 @@ import 'package:ayushka/app/core/widgets/custom_dropdown_search.dart';
 import 'package:ayushka/app/core/widgets/custom_button.dart';
 import 'package:ayushka/app/core/theme/app_theme.dart';
 import 'package:ayushka/app/core/values/app_colors.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:ayushka/app/data/models/feed_stock_transaction_model.dart';
 import 'package:ayushka/app/data/models/feed_item_model.dart';
 

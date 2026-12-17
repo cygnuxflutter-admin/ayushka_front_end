@@ -12,7 +12,7 @@ import '../../data/services/storage_service.dart';
 import '../../routes/app_routes.dart';
 import '../../core/utils/responsive_layout.dart';
 import 'views/add_gaushala_screen.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 /// Controller managing Gaushalas Master state, operations, and navigation.
 class GaushalaController extends GetxController {

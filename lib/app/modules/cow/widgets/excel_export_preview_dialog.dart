@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:syncfusion_flutter_xlsio/xlsio.dart' as xls;
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/values/app_colors.dart';

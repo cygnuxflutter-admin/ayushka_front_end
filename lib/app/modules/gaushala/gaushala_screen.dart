@@ -17,7 +17,7 @@ import '../../data/models/gaushala_model.dart';
 import '../../routes/app_routes.dart';
 import '../dashboard/widgets/mobile_drawer.dart';
 import '../dashboard/widgets/web_sidebar.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'gaushala_controller.dart';
 
 /// Screen for Managing Gaushalas (Master > Gaushalas).
